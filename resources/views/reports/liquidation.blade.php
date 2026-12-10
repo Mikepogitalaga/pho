@@ -170,6 +170,7 @@
                          <th>PTR Number</th>
                          <th>Facility / End-user</th>
                          <th>Date Released</th>
+                         <th>PHO Code</th>
                          <th>Item Description</th>
                          <th class="col-hide-md">Category</th>
                          <th style="text-align: center;">Quantity</th>
@@ -197,24 +198,30 @@
                                           </td>
                                           <td data-label="Facility / End-user">{{ $release->facility_name }}</td>
                                           <td data-label="Date Released">{{ optional($release->date_released)->format('M d, Y') ?? '—' }}</td>
+                                          <td data-label="PHO Code">
+                                              {{ $item->item_code ?: ($item->item?->receivingItems->sortByDesc('created_at')->first()?->item_code ?? '—') }}
+                                          </td>
                                            <td data-label="Item Description">{{ $item->item?->name ?? $item->item_description }}</td>
                                           <td data-label="Category" class="col-hide-md">{{ $item->item?->category ?? '—' }}</td>
-                                          <td data-label="Quantity" style="text-align:center;">{{ $item->quantity_released }}</td>
+                                          @php
+                                              $returnedQuantity = $item->returnedQuantity();
+                                              $netQuantity = max(0, (int) $item->quantity_released - $returnedQuantity);
+                                          @endphp
+                                          <td data-label="Quantity" style="text-align:center;">
+                                              {{ number_format($netQuantity) }}
+                                              @if($returnedQuantity > 0)
+                                                  <small style="display:block;color:var(--text-muted);">Returned: {{ number_format($returnedQuantity) }}</small>
+                                              @endif
+                                          </td>
                                           <td data-label="UOM" class="col-hide-md" style="text-align:center;">{{ $item->uom }}</td>
                                           <td data-label="Unit Cost" class="col-hide-md" style="text-align:right;">₱ {{ isset($item->unit_cost) ? number_format($item->unit_cost, 2) : '—' }}</td>
-                                          <td data-label="Total" style="text-align:right;font-weight:600;color:var(--danger);">₱ {{ isset($item->unit_cost) ? number_format($item->unit_cost * $item->quantity_released, 2) : '—' }}</td>
+                                          <td data-label="Total" style="text-align:right;font-weight:600;color:var(--danger);">₱ {{ isset($item->unit_cost) ? number_format($item->unit_cost * $netQuantity, 2) : '—' }}</td>
                                           <td data-label="Status" style="text-align:center;">
                                               @php
-                                                  $statusClass = match($release->status) {
-                                                      'Released' => 'badge-success',
-                                                      'Released through pass' => 'badge-success',
-                                                      'Unreleased' => 'badge-secondary',
-                                                      'Canceled' => 'badge-danger',
-                                                      'Returned' => 'badge-warning',
-                                                      default => 'badge-secondary',
-                                                  };
+                                                  $displayStatus = $returnedQuantity > 0 ? 'Returned' : 'Released';
+                                                  $statusClass = $returnedQuantity > 0 ? 'badge-warning' : 'badge-success';
                                               @endphp
-                                              <span class="badge {{ $statusClass }}">{{ $release->status }}</span>
+                                              <span class="badge {{ $statusClass }}">{{ $displayStatus }}</span>
                                           </td>
                                          <td class="mobile-card-actions" style="text-align:center;">
                                              <a href="{{ route('releases.view', $release->id) }}" class="btn btn-secondary" style="min-height:2rem;padding:0.3rem 0.7rem;font-size:0.8rem;">View</a>
@@ -234,7 +241,7 @@
                             return $items->count(); 
                         }) === 0)
                         <tr>
-                            <td colspan="11" style="padding: 1.25rem;">
+                            <td colspan="12" style="padding: 1.25rem;">
                                 <div class="empty-state">
                                     <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin: 0 auto; color: var(--text-muted); opacity: 0.5;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
                                     <strong style="margin-top: 0.5rem;">No liquidation records found.</strong>

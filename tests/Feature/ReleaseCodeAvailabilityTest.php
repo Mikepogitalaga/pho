@@ -95,6 +95,39 @@ class ReleaseCodeAvailabilityTest extends TestCase
             ->assertSee('PHO-002');
     }
 
+    public function test_release_and_pas_create_pages_show_the_same_available_quantity_per_code(): void
+    {
+        $user = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+
+        [$item] = makeTwoCodeProduct();
+        $release = Release::create([
+            'release_number' => 'REL-TEST-AVAILABILITY',
+            'date_released' => now()->toDateString(),
+            'status' => 'Released',
+        ]);
+        ReleaseItem::create([
+            'release_id' => $release->id,
+            'item_id' => $item->id,
+            'item_code' => 'PHO-002',
+            'item_description' => 'Shared Item',
+            'quantity_released' => 50,
+        ]);
+
+        $releaseHtml = $this->actingAs($user)
+            ->get(route('releases.create'))
+            ->assertOk()
+            ->getContent();
+        preg_match('/const allItemsData = (\[.*?\]);/s', $releaseHtml, $releaseMatches);
+        $releaseRows = collect(json_decode($releaseMatches[1] ?? '[]', true))->keyBy('code');
+
+        $pasHtml = $this->get(route('pas.create'))->assertOk()->getContent();
+        preg_match('/const pasAllItems = (\[.*?\]);/s', $pasHtml, $pasMatches);
+        $pasRows = collect(json_decode($pasMatches[1] ?? '[]', true))->keyBy('code');
+
+        expect($releaseRows['PHO-002']['qty'])->toBe(150)
+            ->and($pasRows['PHO-002']['qty'])->toBe(150);
+    }
+
     public function test_release_code_dropdown_shows_only_matching_codes_for_exact_description(): void
     {
         $user = User::factory()->create(['role' => 'admin', 'is_active' => true]);
@@ -368,5 +401,47 @@ class ReleaseCodeAvailabilityTest extends TestCase
 
         expect($availability[(string) $item->receivingItems->firstWhere('item_code', 'PHO-001')->id])->toBe(300);
         expect($availability[(string) $item->receivingItems->firstWhere('item_code', 'PHO-002')->id])->toBe(200);
+    }
+
+    public function test_item_product_code_page_shows_only_that_codes_stock_and_release_history(): void
+    {
+        $user = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        [$item] = makeTwoCodeProduct();
+
+        foreach ([
+            ['PHO-001', 15, 'PTR-CODE-001'],
+            ['PHO-002', 20, 'PTR-CODE-002'],
+        ] as [$code, $quantity, $ptr]) {
+            $release = Release::create([
+                'release_number' => 'REL-' . $ptr,
+                'ptr_itr_ris_no' => $ptr,
+                'status' => 'Released',
+                'date_released' => today(),
+                'facility_name' => 'Test Facility',
+            ]);
+            ReleaseItem::create([
+                'release_id' => $release->id,
+                'item_id' => $item->id,
+                'item_code' => $code,
+                'item_description' => 'Shared Item',
+                'quantity_released' => $quantity,
+                'uom' => 'pcs',
+                'unit_cost' => 10,
+            ]);
+        }
+
+        $response = $this->actingAs($user)->get(route('items.productcode.show', [
+            'item' => $item,
+            'productCode' => 'PHO-001',
+        ]));
+
+        $response->assertOk()
+            ->assertSee('PHO-001')
+            ->assertSee('PTR-CODE-001')
+            ->assertDontSee('PTR-CODE-002');
+
+        expect($response->viewData('totalReleased'))->toBe(15)
+            ->and($response->viewData('totalStock'))->toBe(785)
+            ->and($response->viewData('deductionHistory'))->toHaveCount(1);
     }
 }

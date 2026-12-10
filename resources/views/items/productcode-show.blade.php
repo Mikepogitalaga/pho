@@ -122,6 +122,8 @@
                                               'Release' => 'var(--danger)',
                                               'Canceled' => 'var(--danger)',
                                               'Returned' => 'var(--success)',
+                                              'Returned to stock' => 'var(--success)',
+                                              'Return correction' => 'var(--warning)',
                                               default => 'var(--text)',
                                           };
                                       @endphp
@@ -130,7 +132,7 @@
                                   <td data-label="PHO Code"><span style="font-weight:600;">{{ $record['item_code'] }}</span></td>
                                   <td data-label="Reference">{{ $record['reference'] }}</td>
                                   <td data-label="Reason" style="max-width:220px;">
-                                      @if(in_array($record['type'], ['Canceled', 'Returned']))
+                                      @if(in_array($record['type'], ['Canceled', 'Returned', 'Returned to stock', 'Return correction']))
                                           {{ $record['reason'] ?? '—' }}
                                       @else
                                           —
@@ -143,7 +145,7 @@
                                   <td data-label="Status">
                                       @php
                                           $statusClass = match ($record['status']) {
-                                              'Canceled' => 'badge-danger',
+                                              'Cancel', 'Canceled' => 'badge-danger',
                                               'Returned' => 'badge-success',
                                               'Released' => 'badge-info',
                                               'Released through pass' => 'badge-info',
@@ -175,4 +177,3 @@
         </div>
     </div>
 @endsection
-

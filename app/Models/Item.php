@@ -29,6 +29,21 @@ class Item extends Model
         'unit_cost' => 'decimal:2',
     ];
 
+    public static function normalizeName(string $name): string
+    {
+        return mb_strtolower(preg_replace('/[\s\p{Z}]+/u', '', trim($name)) ?? '');
+    }
+
+    public function scopeWhereMatchingName($query, string $name)
+    {
+        $normalizedName = self::normalizeName($name);
+
+        return $query->whereRaw(
+            "LOWER(REPLACE(REPLACE(REPLACE(REPLACE(name, ' ', ''), CHAR(9), ''), CHAR(10), ''), CHAR(13), '')) = ?",
+            [$normalizedName]
+        );
+    }
+
     public function receivingItems()
     {
         return $this->hasMany(ReceivingItem::class);

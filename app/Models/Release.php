@@ -33,4 +33,26 @@ class Release extends Model
     {
         return $this->hasMany(ReleaseItem::class);
     }
+
+    public function returnTransactions()
+    {
+        return $this->hasMany(ReleaseReturn::class);
+    }
+
+    public function getStatusAttribute($value): ?string
+    {
+        if (! in_array($value, ['Released', 'Released through pass', 'Released/Returned', 'Returned'], true)) {
+            return $value;
+        }
+
+        $returned = $this->relationLoaded('returnTransactions')
+            ? (int) $this->returnTransactions->sum('quantity')
+            : (int) $this->returnTransactions()->sum('quantity');
+
+        if ($returned > 0) {
+            return 'Released/Returned';
+        }
+
+        return in_array($value, ['Returned', 'Released/Returned'], true) ? 'Released' : $value;
+    }
 }

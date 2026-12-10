@@ -76,3 +76,47 @@ it('shows every receiving item row on the items index page', function () {
     $response->assertSee('Shared Item Name');
     $response->assertSee('SKU-100');
 });
+
+it('groups item names that differ only by case and spacing', function () {
+    $user = User::factory()->create([
+        'role' => User::ROLE_ADMIN,
+        'is_active' => true,
+    ]);
+
+    $supplier = Supplier::create(['company_name' => 'Paracetamol Supplier']);
+    $receiving = Receiving::create([
+        'receiving_number' => 'REC-PARA-001',
+        'supplier_id' => $supplier->id,
+        'date_received' => now()->toDateString(),
+    ]);
+
+    foreach ([
+        ['name' => 'Paracetamol 50 MG', 'code' => 'PARA-001'],
+        ['name' => 'PARACETAMOL 50MG', 'code' => 'PARA-002'],
+    ] as $index => $data) {
+        $item = Item::create([
+            'name' => $data['name'],
+            'category' => 'DM',
+            'unit' => 'tablet',
+            'description' => $data['name'],
+            'quantity_on_hand' => $index + 1,
+            'reorder_level' => 0,
+            'unit_cost' => 1,
+        ]);
+
+        ReceivingItem::create([
+            'receiving_id' => $receiving->id,
+            'item_id' => $item->id,
+            'item_code' => $data['code'],
+            'item_description' => $data['name'],
+            'quantity_received' => $index + 1,
+            'unit_cost' => 1,
+        ]);
+    }
+
+    $response = $this->actingAs($user)->withoutMiddleware()->get(route('items.index'));
+
+    $response->assertOk();
+    expect($response->viewData('items')->total())->toBe(1);
+    expect($response->viewData('items')->first()->record_count)->toBe(2);
+});

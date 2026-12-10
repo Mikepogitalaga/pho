@@ -10,10 +10,19 @@ use App\Models\ReceivingItem;
 use App\Models\Release;
 use App\Models\ReleaseItem;
 use App\Models\Supplier;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
+    private function netReleasedQuantityExpression(): string
+    {
+        return 'release_items.quantity_released - COALESCE(('
+            . 'SELECT SUM(release_returns.quantity) FROM release_returns '
+            . 'WHERE release_returns.release_item_id = release_items.id'
+            . '), 0)';
+    }
+
     /**
      * Get program names assigned to the current user.
      *
@@ -127,30 +136,30 @@ class DashboardController extends Controller
         // Releases that contain items from this supplier type
         $releaseIds = ReleaseItem::whereIn('item_id', $itemIds)
             ->whereHas('release', function ($q) {
-                $q->whereIn('status', ['Released', 'Released through pass']);
+                $q->whereIn('status', ['Released', 'Released through pass', 'Released/Returned']);
             })->pluck('release_id')->unique()->toArray();
 
         $totalReleases = count($releaseIds);
         $totalReleasedItems = ReleaseItem::whereIn('item_id', $itemIds)
             ->whereHas('release', function ($q) {
-                $q->whereIn('status', ['Released', 'Released through pass']);
-            })->sum('quantity_released');
+                $q->whereIn('status', ['Released', 'Released through pass', 'Released/Returned']);
+            })->sum(DB::raw($this->netReleasedQuantityExpression()));
 
         $monthlyReleaseIds = ReleaseItem::whereIn('item_id', $itemIds)
             ->whereHas('release', function ($q) {
-                $q->whereIn('status', ['Released', 'Released through pass'])
+                $q->whereIn('status', ['Released', 'Released through pass', 'Released/Returned'])
                   ->whereBetween('date_released', [now()->startOfMonth(), now()->endOfMonth()]);
             })->pluck('release_id')->unique()->toArray();
         $monthlyReleases = count($monthlyReleaseIds);
 
         $monthlyReleasedQty = ReleaseItem::whereIn('item_id', $itemIds)
             ->whereHas('release', function ($q) {
-                $q->whereIn('status', ['Released', 'Released through pass'])
+                $q->whereIn('status', ['Released', 'Released through pass', 'Released/Returned'])
                   ->whereBetween('date_released', [now()->startOfMonth(), now()->endOfMonth()]);
-            })->sum('quantity_released');
+            })->sum(DB::raw($this->netReleasedQuantityExpression()));
 
         $recentReleases = Release::whereIn('id', $releaseIds)
-            ->whereIn('status', ['Released', 'Released through pass'])
+            ->whereIn('status', ['Released', 'Released through pass', 'Released/Returned'])
             ->latest('date_released')
             ->limit(5)
             ->get();
@@ -165,10 +174,10 @@ class DashboardController extends Controller
 
             $count = ReleaseItem::whereIn('item_id', $itemIds)
                 ->whereHas('release', function ($q) use ($month) {
-                    $q->whereIn('status', ['Released', 'Released through pass'])
+                    $q->whereIn('status', ['Released', 'Released through pass', 'Released/Returned'])
                       ->whereYear('date_released', $month->year)
                       ->whereMonth('date_released', $month->month);
-                })->sum('quantity_released');
+                    })->sum(DB::raw($this->netReleasedQuantityExpression()));
             $monthlyReleaseCounts[] = $count;
         }
 
@@ -183,30 +192,46 @@ class DashboardController extends Controller
         );
     }
 
-    public function index()
+    public function index(Request $request)
     {
         $programScoped = $this->isProgramScoped();
 
+        $selectedCategory = $request->query('category');
+        $validCategories = ['DM', 'MDL', 'Other supplies'];
+        $selectedCategory = in_array($selectedCategory, $validCategories) ? $selectedCategory : null;
+
         // ── KPI Data ──────────────────────────────────────────────────
         $totalItemsQuery = Item::query()->whereHas('receivingItems');
+        if ($selectedCategory) {
+            $totalItemsQuery->where('category', $selectedCategory);
+        }
         $totalItems = $programScoped ? $this->scopeItemQuery($totalItemsQuery)->count() : $totalItemsQuery->count();
 
         $totalSuppliers = Supplier::count();
 
         $currentStockQuery = Item::query()->whereHas('receivingItems');
+        if ($selectedCategory) {
+            $currentStockQuery->where('category', $selectedCategory);
+        }
         $currentStock = $programScoped ? $this->scopeItemQuery($currentStockQuery)->sum('quantity_on_hand') : $currentStockQuery->sum('quantity_on_hand');
 
         $totalReceivedQuery = ReceivingItem::query();
+        if ($selectedCategory) {
+            $totalReceivedQuery->whereHas('item', fn($q) => $q->where('category', $selectedCategory));
+        }
         $totalReceived = $programScoped
             ? $totalReceivedQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q))->sum('quantity_received')
             : $totalReceivedQuery->sum('quantity_received');
 
         $totalReleasedQuery = ReleaseItem::query()->whereHas('release', function ($q) {
-            $q->whereIn('status', ['Released', 'Released through pass']);
+            $q->whereIn('status', ['Released', 'Released through pass', 'Released/Returned']);
         });
+        if ($selectedCategory) {
+            $totalReleasedQuery->whereHas('item', fn($q) => $q->where('category', $selectedCategory));
+        }
         $totalReleased = $programScoped
-            ? $totalReleasedQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q))->sum('quantity_released')
-            : $totalReleasedQuery->sum('quantity_released');
+            ? $totalReleasedQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q))->sum(DB::raw($this->netReleasedQuantityExpression()))
+            : $totalReleasedQuery->sum(DB::raw($this->netReleasedQuantityExpression()));
 
         // Low Stock items (qty <= reorder_level or <= 20 if no reorder)
         $lowStockItemsQuery = Item::query()
@@ -259,12 +284,28 @@ class DashboardController extends Controller
             ? $missingDataItemsQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q))->get()
             : $missingDataItemsQuery->get();
 
-        // Inventory Value
-        $inventoryValueQuery = Item::query()
-            ->selectRaw('COALESCE(SUM(quantity_on_hand * COALESCE(unit_cost, 0)), 0) as total_value');
-        $inventoryValue = $programScoped
-            ? $this->scopeItemQuery($inventoryValueQuery)->value('total_value') ?? 0
-            : $inventoryValueQuery->value('total_value') ?? 0;
+        // Value the actual remaining receiving lines so this matches the
+        // Master File and does not carry costs from fully consumed batches.
+        $inventoryItemsQuery = Item::with([
+            'receivingItems',
+            'releaseItems.release',
+            'releaseItems.returnTransactions',
+        ]);
+        if ($programScoped) {
+            $this->scopeItemQuery($inventoryItemsQuery);
+        }
+        $inventoryValue = $inventoryItemsQuery->get()->sum(function (Item $item) {
+            $item->attachCodeAvailability();
+
+            if ($item->receivingItems->isEmpty()) {
+                return (float) $item->quantity_on_hand * (float) ($item->unit_cost ?? 0);
+            }
+
+            return $item->receivingItems->sum(
+                fn (ReceivingItem $receivingItem) => (float) ($receivingItem->unit_cost ?? 0)
+                    * (int) ($receivingItem->available_quantity ?? 0)
+            );
+        });
 
         // ── Chart Data ────────────────────────────────────────────────
 
@@ -278,17 +319,23 @@ class DashboardController extends Controller
             $receivedQuery = ReceivingItem::whereHas('receiving', function ($q) use ($start, $end) {
                 $q->whereBetween('date_received', [$start, $end]);
             });
+            if ($selectedCategory) {
+                $receivedQuery->whereHas('item', fn($q) => $q->where('category', $selectedCategory));
+            }
             $received = $programScoped
                 ? $receivedQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q))->sum('quantity_received')
                 : $receivedQuery->sum('quantity_received');
 
             $releasedQuery = ReleaseItem::whereHas('release', function ($q) use ($start, $end) {
-                $q->whereIn('status', ['Released', 'Released through pass'])
+                $q->whereIn('status', ['Released', 'Released through pass', 'Released/Returned'])
                   ->whereBetween('date_released', [$start, $end]);
             });
+            if ($selectedCategory) {
+                $releasedQuery->whereHas('item', fn($q) => $q->where('category', $selectedCategory));
+            }
             $released = $programScoped
-                ? $releasedQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q))->sum('quantity_released')
-                : $releasedQuery->sum('quantity_released');
+                ? $releasedQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q))->sum(DB::raw($this->netReleasedQuantityExpression()))
+                : $releasedQuery->sum(DB::raw($this->netReleasedQuantityExpression()));
 
             $supplyMovement->push([
                 'month' => $month->format('M Y'),
@@ -303,6 +350,9 @@ class DashboardController extends Controller
             ->whereNotNull('category')
             ->groupBy('category')
             ->orderByDesc('count');
+        if ($selectedCategory) {
+            $inventoryByCategoryQuery->where('category', $selectedCategory);
+        }
         $inventoryByCategory = $programScoped
             ? $this->scopeItemQuery($inventoryByCategoryQuery)->get()
             : $inventoryByCategoryQuery->get();
@@ -316,16 +366,19 @@ class DashboardController extends Controller
         // 3. Top 10 Most Released Items
         $topReleasedItemsQuery = ReleaseItem::select(
                 'item_id',
-                DB::raw('SUM(quantity_released) as total_released'),
+                DB::raw('SUM(' . $this->netReleasedQuantityExpression() . ') as total_released'),
                 DB::raw('MAX(item_description) as item_description')
             )
             ->whereHas('release', function ($q) {
-                $q->whereIn('status', ['Released', 'Released through pass']);
+                $q->whereIn('status', ['Released', 'Released through pass', 'Released/Returned']);
             })
             ->groupBy('item_id')
             ->orderByDesc('total_released')
             ->limit(10)
             ->with('item');
+        if ($selectedCategory) {
+            $topReleasedItemsQuery->whereHas('item', fn($q) => $q->where('category', $selectedCategory));
+        }
         $topReleasedItems = $programScoped
             ? $topReleasedItemsQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q))->get()
             : $topReleasedItemsQuery->get();
@@ -347,6 +400,9 @@ class DashboardController extends Controller
             ->groupBy('suppliers.id', 'suppliers.company_name')
             ->orderByDesc('total_received')
             ->limit(6);
+        if ($selectedCategory) {
+            $monthlyReceivingBySupplierQuery->whereHas('item', fn($q) => $q->where('category', $selectedCategory));
+        }
         if ($programScoped) {
             $monthlyReceivingBySupplierQuery->whereIn('receivings.stock_keeping_unit', $this->userProgramNames());
         }
@@ -360,14 +416,17 @@ class DashboardController extends Controller
         // 5. Releases by Facility
         $releasesByFacilityQuery = ReleaseItem::select(
                 'releases.facility_name',
-                DB::raw('SUM(release_items.quantity_released) as total_released')
+                DB::raw('SUM(' . $this->netReleasedQuantityExpression() . ') as total_released')
             )
             ->join('releases', 'release_items.release_id', '=', 'releases.id')
-            ->whereIn('releases.status', ['Released', 'Released through pass'])
+            ->whereIn('releases.status', ['Released', 'Released through pass', 'Released/Returned'])
             ->whereNotNull('releases.facility_name')
             ->groupBy('releases.facility_name')
             ->orderByDesc('total_released')
             ->limit(10);
+        if ($selectedCategory) {
+            $releasesByFacilityQuery->whereHas('item', fn($q) => $q->where('category', $selectedCategory));
+        }
         if ($programScoped) {
             $releasesByFacilityQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q));
         }
@@ -580,9 +639,10 @@ class DashboardController extends Controller
                 })->whereHas('item', fn($q) => $this->scopeItemQuery($q))->sum('quantity_received');
 
                 $released = ReleaseItem::whereHas('release', function ($q) use ($start, $end) {
-                    $q->whereIn('status', ['Released', 'Released through pass'])
+                    $q->whereIn('status', ['Released', 'Released through pass', 'Released/Returned'])
                       ->whereBetween('date_released', [$start, $end]);
-                })->whereHas('item', fn($q) => $this->scopeItemQuery($q))->sum('quantity_released');
+                })->whereHas('item', fn($q) => $this->scopeItemQuery($q))
+                    ->sum(DB::raw($this->netReleasedQuantityExpression()));
 
                 $monthlySupplyMovement->push([
                     'month' => $month->format('M Y'),
@@ -639,8 +699,208 @@ class DashboardController extends Controller
             'monthlySupplyMovement',
             'expiringItemsTimeline',
             'topItemsByStock',
-            'pendingApprovals'
+            'pendingApprovals',
+            'selectedCategory',
+            'validCategories'
         ));
+    }
+
+    /**
+     * Get Supply Movement Trend chart data as JSON for AJAX requests.
+     */
+    public function supplyMovementData(Request $request)
+    {
+        $programScoped = $this->isProgramScoped();
+
+        $selectedCategory = $request->query('category');
+        $validCategories = ['DM', 'MDL', 'Other supplies'];
+        $selectedCategory = in_array($selectedCategory, $validCategories) ? $selectedCategory : null;
+
+        $supplyMovement = collect();
+        for ($i = 11; $i >= 0; $i--) {
+            $month = now()->subMonths($i);
+            $start = $month->copy()->startOfMonth();
+            $end = $month->copy()->endOfMonth();
+
+            $receivedQuery = ReceivingItem::whereHas('receiving', function ($q) use ($start, $end) {
+                $q->whereBetween('date_received', [$start, $end]);
+            });
+            if ($selectedCategory) {
+                $receivedQuery->whereHas('item', fn($q) => $q->where('category', $selectedCategory));
+            }
+            $received = $programScoped
+                ? $receivedQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q))->sum('quantity_received')
+                : $receivedQuery->sum('quantity_received');
+
+            $releasedQuery = ReleaseItem::whereHas('release', function ($q) use ($start, $end) {
+                $q->whereIn('status', ['Released', 'Released through pass', 'Released/Returned'])
+                  ->whereBetween('date_released', [$start, $end]);
+            });
+            if ($selectedCategory) {
+                $releasedQuery->whereHas('item', fn($q) => $q->where('category', $selectedCategory));
+            }
+            $released = $programScoped
+                ? $releasedQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q))->sum(DB::raw($this->netReleasedQuantityExpression()))
+                : $releasedQuery->sum(DB::raw($this->netReleasedQuantityExpression()));
+
+            $supplyMovement->push([
+                'month' => $month->format('M Y'),
+                'received' => (int) $received,
+                'released' => (int) $released,
+            ]);
+        }
+
+        return response()->json([
+            'labels' => $supplyMovement->pluck('month'),
+            'received' => $supplyMovement->pluck('received'),
+            'released' => $supplyMovement->pluck('released'),
+        ]);
+    }
+
+    /**
+     * Get Top 10 Most Released Items chart data as JSON for AJAX requests.
+     */
+    public function topReleasedItemsData(Request $request)
+    {
+        $programScoped = $this->isProgramScoped();
+
+        $selectedCategory = $request->query('category');
+        $validCategories = ['DM', 'MDL', 'Other supplies'];
+        $selectedCategory = in_array($selectedCategory, $validCategories) ? $selectedCategory : null;
+
+        $topReleasedItemsQuery = ReleaseItem::select(
+                'item_id',
+                DB::raw('SUM(' . $this->netReleasedQuantityExpression() . ') as total_released'),
+                DB::raw('MAX(item_description) as item_description')
+            )
+            ->whereHas('release', function ($q) {
+                $q->whereIn('status', ['Released', 'Released through pass', 'Released/Returned']);
+            })
+            ->groupBy('item_id')
+            ->orderByDesc('total_released')
+            ->limit(10)
+            ->with('item');
+
+        if ($selectedCategory) {
+            $topReleasedItemsQuery->whereHas('item', fn($q) => $q->where('category', $selectedCategory));
+        }
+        if ($programScoped) {
+            $topReleasedItemsQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q));
+        }
+        $topReleasedItems = $topReleasedItemsQuery->get()->map(function ($ri) {
+            return [
+                'name' => $ri->item?->name ?? $ri->item_description ?? "Item #{$ri->item_id}",
+                'total' => $ri->total_released,
+            ];
+        });
+
+        return response()->json([
+            'items' => $topReleasedItems,
+        ]);
+    }
+
+    /**
+     * Get Releases by Facility chart data as JSON for AJAX requests.
+     */
+    public function releasesByFacilityData(Request $request)
+    {
+        $programScoped = $this->isProgramScoped();
+
+        $selectedCategory = $request->query('category');
+        $validCategories = ['DM', 'MDL', 'Other supplies'];
+        $selectedCategory = in_array($selectedCategory, $validCategories) ? $selectedCategory : null;
+
+        $releasesByFacilityQuery = ReleaseItem::select(
+                'releases.facility_name',
+                DB::raw('SUM(' . $this->netReleasedQuantityExpression() . ') as total_released')
+            )
+            ->join('releases', 'release_items.release_id', '=', 'releases.id')
+            ->whereIn('releases.status', ['Released', 'Released through pass', 'Released/Returned'])
+            ->whereNotNull('releases.facility_name')
+            ->groupBy('releases.facility_name')
+            ->orderByDesc('total_released')
+            ->limit(10);
+
+        if ($selectedCategory) {
+            $releasesByFacilityQuery->whereHas('item', fn($q) => $q->where('category', $selectedCategory));
+        }
+        if ($programScoped) {
+            $releasesByFacilityQuery->whereHas('item', fn($q) => $this->scopeItemQuery($q));
+        }
+        $releasesByFacility = $releasesByFacilityQuery->get()->map(function ($row) {
+            return [
+                'facility' => $row->facility_name,
+                'total' => $row->total_released,
+            ];
+        });
+
+        return response()->json([
+            'facilities' => $releasesByFacility,
+        ]);
+    }
+
+    /**
+     * Get Stock Status chart data as JSON for AJAX requests.
+     */
+    public function stockStatusData(Request $request)
+    {
+        $programScoped = $this->isProgramScoped();
+
+        $selectedCategory = $request->query('category');
+        $validCategories = ['DM', 'MDL', 'Other supplies'];
+        $selectedCategory = in_array($selectedCategory, $validCategories) ? $selectedCategory : null;
+
+        $baseQuery = Item::whereHas('receivingItems');
+        if ($selectedCategory) {
+            $baseQuery->where('category', $selectedCategory);
+        }
+
+        $totalItemCountQuery = clone $baseQuery;
+        $totalItemCount = $programScoped ? $this->scopeItemQuery($totalItemCountQuery)->count() : $totalItemCountQuery->count();
+
+        $outOfStockCountQuery = (clone $baseQuery)->where('quantity_on_hand', '<=', 0);
+        $outOfStockCount = $programScoped ? $this->scopeItemQuery($outOfStockCountQuery)->count() : $outOfStockCountQuery->count();
+
+        $availableCountQuery = (clone $baseQuery)->where('quantity_on_hand', '>', 0);
+        $availableCount = $programScoped ? $this->scopeItemQuery($availableCountQuery)->count() : $availableCountQuery->count();
+
+        // Low stock calculation (qty <= reorder_level or <= 20 if no reorder)
+        $lowStockItemsQuery = (clone $baseQuery)
+            ->where('quantity_on_hand', '>', 0)
+            ->where(function ($q) {
+                $q->where(function ($q2) {
+                    $q2->whereNotNull('reorder_level')
+                        ->where('reorder_level', '>', 0)
+                        ->whereColumn('quantity_on_hand', '<=', 'reorder_level');
+                })->orWhere(function ($q2) {
+                    $q2->where(function ($q3) {
+                        $q3->whereNull('reorder_level')
+                            ->orWhere('reorder_level', 0);
+                    })->where('quantity_on_hand', '<=', 20);
+                });
+            });
+
+        $lowStockCount = $programScoped ? $this->scopeItemQuery($lowStockItemsQuery)->count() : $lowStockItemsQuery->count();
+
+        // For program-scoped users, also return the stockStatusDistribution
+        $stockStatusDistribution = null;
+        if ($programScoped) {
+            $availableCount = $this->scopeItemQuery(Item::whereHas('receivingItems')->where('quantity_on_hand', '>', 0))->count();
+            $lowStockCount = $lowStockCount; // already calculated with scope
+            $outOfStockCount = $this->scopeItemQuery(Item::whereHas('receivingItems')->where('quantity_on_hand', '<=', 0))->count();
+            $stockStatusDistribution = [
+                ['status' => 'Available', 'count' => $availableCount - $lowStockCount],
+                ['status' => 'Low Stock', 'count' => $lowStockCount],
+                ['status' => 'Out of Stock', 'count' => $outOfStockCount],
+            ];
+        }
+
+        return response()->json([
+            'available' => (int) ($availableCount - $lowStockCount),
+            'lowStock' => (int) $lowStockCount,
+            'outOfStock' => (int) $outOfStockCount,
+            'stockStatusDistribution' => $stockStatusDistribution,
+        ]);
     }
 
     /**
@@ -714,11 +974,11 @@ class DashboardController extends Controller
             })->sum('quantity_received');
 
             $released = ReleaseItem::whereHas('release', function ($q) use ($start, $end, $type) {
-                $q->whereIn('status', ['Released', 'Released through pass'])
+                $q->whereIn('status', ['Released', 'Released through pass', 'Released/Returned'])
                   ->whereBetween('date_released', [$start, $end]);
             })->whereHas('release.items.item.receivingItems.receiving.supplier', function ($q) use ($type) {
                 $q->where('supplier_type', $type);
-            })->sum('quantity_released');
+            })->sum(DB::raw($this->netReleasedQuantityExpression()));
 
             $supplyMovement->push([
                 'month' => $month->format('M Y'),
@@ -734,10 +994,12 @@ class DashboardController extends Controller
 
         // ── Top Suppliers by receiving volume (last 6 months) ─────────
         $topSuppliers = Supplier::where('supplier_type', $type)
+            ->whereHas('receivings', function ($q) {
+                $q->where('date_received', '>=', now()->subMonths(6));
+            })
             ->withCount(['receivings' => function ($q) {
                 $q->where('date_received', '>=', now()->subMonths(6));
             }])
-            ->having('receivings_count', '>', 0)
             ->orderByDesc('receivings_count')
             ->limit(5)
             ->get();
@@ -885,11 +1147,40 @@ class DashboardController extends Controller
 
         $notificationCount = $notifications->count();
 
+        $inventoryValue = 0.0;
+        $netInventory = 0;
+
+        if (!empty($typeItemIds)) {
+            $typeItems = Item::with([
+                'receivingItems.receiving.supplier',
+                'releaseItems.release',
+                'releaseItems.returnTransactions',
+            ])->whereIn('id', $typeItemIds)->get();
+
+            foreach ($typeItems as $item) {
+                $item->attachCodeAvailability();
+
+                $typeReceivingItems = $item->receivingItems->filter(
+                    fn (ReceivingItem $receivingItem) => $receivingItem->receiving?->supplier?->supplier_type === $type
+                );
+
+                $netInventory += $typeReceivingItems->sum(
+                    fn (ReceivingItem $receivingItem) => (int) ($receivingItem->available_quantity ?? 0)
+                );
+                $inventoryValue += $typeReceivingItems->sum(
+                    fn (ReceivingItem $receivingItem) => (float) ($receivingItem->unit_cost ?? 0)
+                        * (int) ($receivingItem->available_quantity ?? 0)
+                );
+            }
+        }
+
         return view("{$viewSlug}.overview", compact(
             'type',
             'totalSuppliers',
             'totalReceivingsAll',
             'totalItemsReceived',
+            'inventoryValue',
+            'netInventory',
             'totalInventoryItems',
             'monthlyReceivings',
             'monthlyReceivedQty',

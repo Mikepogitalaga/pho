@@ -110,7 +110,7 @@ class ItemController extends Controller
         $programs = Program::orderBy('name')->get();
 
         $groupedItems = $query->with('nextExpiryItem', 'receivingItems.receiving.supplier')->orderBy('name')->get()
-            ->groupBy('name')
+            ->groupBy(fn (Item $item) => Item::normalizeName($item->name))
             ->map(function ($items) {
                 $item = $items->first();
                 $item->quantity_on_hand = $items->sum('quantity_on_hand');
@@ -168,7 +168,7 @@ class ItemController extends Controller
 
         $supplierStats = $supplierStats->select(
             'suppliers.supplier_type',
-            DB::raw('COUNT(DISTINCT items.name) as item_count'),
+            DB::raw("COUNT(DISTINCT LOWER(REPLACE(REPLACE(REPLACE(REPLACE(items.name, ' ', ''), CHAR(9), ''), CHAR(10), ''), CHAR(13), ''))) as item_count"),
             DB::raw('SUM(receiving_items.quantity_received) as units_received')
         )
             ->groupBy('suppliers.supplier_type')
@@ -205,19 +205,20 @@ class ItemController extends Controller
             }
         }
 
-        $itemGroups = Item::where('name', $item->name)
+        $itemGroups = Item::whereMatchingName($item->name)
             ->with([
                 'nextExpiryItem',
                 'receivingItems' => fn ($query) => $query->with('receiving.supplier')->orderBy('item_code'),
-                'releaseItems.release',
+                'releaseItems.release.returnTransactions',
+                'releaseItems.returnTransactions',
             ])
             ->orderBy('location')
             ->get()
             ->each(fn ($groupedItem) => $groupedItem->attachCodeAvailability());
 
         $totalReleased = $itemGroups->sum(fn ($groupedItem) => $groupedItem->releaseItems
-            ->filter(fn ($ri) => ! in_array($ri->release?->status ?? '', ['Canceled', 'Returned'], true))
-            ->sum('quantity_released'));
+            ->filter(fn ($ri) => ($ri->release?->status ?? '') !== 'Canceled')
+            ->sum(fn ($ri) => max(0, (int) $ri->quantity_released - $ri->returnedQuantity())));
         $totalReceived = $itemGroups->sum(fn ($groupedItem) => $groupedItem->receivingItems->sum('quantity_received'));
         $totalStock = $itemGroups->sum('quantity_on_hand');
         $deductionPercentage = $totalReceived > 0 ? round(($totalReleased / $totalReceived) * 100) : 0;
@@ -279,7 +280,8 @@ class ItemController extends Controller
         foreach ($itemGroups as $groupedItem) {
             foreach ($groupedItem->releaseItems as $releaseItem) {
                 $release = $releaseItem->release;
-                $isInactive = in_array($release->status, ['Canceled', 'Returned'], true);
+                $isCanceled = $release->status === 'Canceled';
+                $itemStatus = $isCanceled ? 'Cancel' : ($releaseItem->returnedQuantity() > 0 ? 'Returned' : 'Released');
 
                 $deductionHistory[] = [
                     'date' => $release->date_released,
@@ -289,21 +291,40 @@ class ItemController extends Controller
                     'reference' => $release->ptr_itr_ris_no ?? $release->release_number,
                     'quantity' => $releaseItem->quantity_released,
                     'facility' => $release->facility_name,
-                    'status' => $release->status,
+                    'status' => $itemStatus,
                     'reason' => $release->status_reason ?? null,
                     'release_id' => $release->id,
                 ];
 
-                if ($isInactive) {
+                foreach ($releaseItem->returnTransactions as $returnMovement) {
+                    $deductionHistory[] = [
+                        'date' => $returnMovement->created_at,
+                        'type' => $returnMovement->action === 'return_reversed' ? 'Return correction' : 'Returned to stock',
+                        'direction' => $returnMovement->quantity > 0 ? 'restore' : 'deduct',
+                        'item_code' => $groupedItem->item_code,
+                        'reference' => $release->ptr_itr_ris_no ?? $release->release_number,
+                        'quantity' => abs((int) $returnMovement->quantity),
+                        'facility' => $release->facility_name,
+                        'status' => $itemStatus,
+                        'reason' => $returnMovement->reason,
+                        'release_id' => $release->id,
+                    ];
+                }
+
+                if ($isCanceled) {
+                    $restoredQuantity = max(0, (int) $releaseItem->quantity_released - $releaseItem->returnedQuantity());
+                    if ($restoredQuantity === 0) {
+                        continue;
+                    }
                     $deductionHistory[] = [
                         'date' => $release->updated_at,
                         'type' => $release->status,
                         'direction' => 'restore',
                         'item_code' => $groupedItem->item_code,
                         'reference' => $release->ptr_itr_ris_no ?? $release->release_number,
-                        'quantity' => $releaseItem->quantity_released,
+                        'quantity' => $restoredQuantity,
                         'facility' => $release->facility_name,
-                        'status' => $release->status,
+                        'status' => 'Cancel',
                         'reason' => $release->status_reason ?? null,
                         'release_id' => $release->id,
                     ];
@@ -323,18 +344,56 @@ class ItemController extends Controller
 
     public function productCodeShow(Item $item, $productCode)
     {
-        $receivingItem = ReceivingItem::where('item_id', $item->id)
+        $itemIds = Item::whereMatchingName($item->name)->pluck('id');
+        $receivingItem = ReceivingItem::whereIn('item_id', $itemIds)
             ->where('item_code', $productCode)
             ->with('receiving.supplier')
+            ->latest('id')
             ->firstOrFail();
 
-        $product = $item->load('nextExpiryItem', 'releaseItems.release');
+        $productItems = Item::whereIn('id', $itemIds)
+            ->with([
+                'receivingItems.receiving.supplier',
+                'releaseItems.release.returnTransactions',
+                'releaseItems.returnTransactions',
+            ])
+            ->get()
+            ->each(fn (Item $productItem) => $productItem->attachCodeAvailability());
+        $receivingItems = $productItems->flatMap(fn (Item $productItem) => $productItem->receivingItems)
+            ->filter(fn (ReceivingItem $line) => strcasecmp(trim((string) $line->item_code), (string) $productCode) === 0)
+            ->values();
+        $matchingLots = $receivingItems->pluck('lot_number')->filter()->map(fn ($lot) => strtolower(trim((string) $lot)))->unique();
+        $releaseItems = $productItems->flatMap(fn (Item $productItem) => $productItem->releaseItems)
+            ->filter(function ($releaseItem) use ($productCode, $matchingLots) {
+                if (strcasecmp(trim((string) $releaseItem->item_code), (string) $productCode) === 0) {
+                    return true;
+                }
+
+                return trim((string) $releaseItem->item_code) === ''
+                    && trim((string) $releaseItem->lot_number) !== ''
+                    && $matchingLots->contains(strtolower(trim((string) $releaseItem->lot_number)));
+            })
+            ->values();
+
+        $product = clone $item;
         $product->item_code = $receivingItem->item_code;
+        $product->quantity_on_hand = (int) $receivingItems->sum(fn (ReceivingItem $line) => $line->available_quantity ?? 0);
+        $product->setRelation('receivingItems', $receivingItems);
+        $product->setRelation('releaseItems', $releaseItems);
+        $source = $receivingItems->sortByDesc('created_at')->first();
+        if ($source) {
+            $product->category = $source->category ?: $product->category;
+            $product->unit = $source->uom ?: $product->unit;
+            $product->unit_cost = $source->unit_cost ?? $product->unit_cost;
+            $product->location = $source->location ?: $source->receiving?->location ?: $product->location;
+            $product->stock_keeping_unit = $source->receiving?->stock_keeping_unit ?: $product->stock_keeping_unit;
+        }
+        $product->setRelation('nextExpiryItem', $receivingItems->sortBy('expiry_date')->first());
 
         $totalReleased = $product->releaseItems
-            ->filter(fn ($ri) => ! in_array($ri->release->status ?? '', ['Canceled', 'Returned'], true))
-            ->sum('quantity_released');
-        $totalReceived = $product->receivingItems->sum('quantity_received');
+            ->filter(fn ($ri) => ($ri->release?->status ?? '') !== 'Canceled')
+            ->sum(fn ($ri) => max(0, (int) $ri->quantity_released - $ri->returnedQuantity()));
+        $totalReceived = $receivingItems->sum('quantity_received');
         $totalStock = $product->quantity_on_hand;
         $deductionPercentage = $totalReceived > 0 ? round(($totalReleased / $totalReceived) * 100) : 0;
 
@@ -342,33 +401,52 @@ class ItemController extends Controller
         foreach ($product->releaseItems as $releaseItem) {
             $release = $releaseItem->release;
 
-            $isInactive = in_array($release->status, ['Canceled', 'Returned'], true);
+            $isCanceled = $release->status === 'Canceled';
+            $itemStatus = $isCanceled ? 'Cancel' : ($releaseItem->returnedQuantity() > 0 ? 'Returned' : 'Released');
 
             // Original release row — always shown
             $deductionHistory[] = [
                 'date' => $release->date_released,
                 'type' => 'Release',
                 'direction' => 'deduct',
-                'item_code' => $product->item_code,
+                'item_code' => $releaseItem->item_code ?: $product->item_code,
                 'reference' => $release->ptr_itr_ris_no ?? $release->release_number,
                 'quantity' => $releaseItem->quantity_released,
                 'facility' => $release->facility_name,
-                'status' => $release->status,
+                'status' => $itemStatus,
                 'reason' => $release->status_reason ?? null,
                 'release_id' => $release->id,
             ];
 
-            // Stock restore row — only when Canceled or Returned
-            if ($isInactive) {
+            foreach ($releaseItem->returnTransactions as $returnMovement) {
+                $deductionHistory[] = [
+                    'date' => $returnMovement->created_at,
+                    'type' => $returnMovement->action === 'return_reversed' ? 'Return correction' : 'Returned to stock',
+                    'direction' => $returnMovement->quantity > 0 ? 'restore' : 'deduct',
+                    'item_code' => $releaseItem->item_code ?: $product->item_code,
+                    'reference' => $release->ptr_itr_ris_no ?? $release->release_number,
+                    'quantity' => abs((int) $returnMovement->quantity),
+                    'facility' => $release->facility_name,
+                    'status' => $itemStatus,
+                    'reason' => $returnMovement->reason,
+                    'release_id' => $release->id,
+                ];
+            }
+
+            if ($isCanceled) {
+                $restoredQuantity = max(0, (int) $releaseItem->quantity_released - $releaseItem->returnedQuantity());
+                if ($restoredQuantity === 0) {
+                    continue;
+                }
                 $deductionHistory[] = [
                     'date' => $release->updated_at,
                     'type' => $release->status,
                     'direction' => 'restore',
-                    'item_code' => $product->item_code,
+                    'item_code' => $releaseItem->item_code ?: $product->item_code,
                     'reference' => $release->ptr_itr_ris_no ?? $release->release_number,
-                    'quantity' => $releaseItem->quantity_released,
+                    'quantity' => $restoredQuantity,
                     'facility' => $release->facility_name,
-                    'status' => $release->status,
+                    'status' => 'Cancel',
                     'reason' => $release->status_reason ?? null,
                     'release_id' => $release->id,
                 ];

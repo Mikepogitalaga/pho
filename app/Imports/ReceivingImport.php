@@ -42,6 +42,12 @@ class ReceivingImport implements ToCollection, WithHeadingRow, SkipsEmptyRows
         'program_coordinator' => [
             'programcoordinator', 'coordinator', 'program_coordinator'
         ],
+        'received_by'         => [
+            'receivedby', 'received_by', 'receiver', 'recipient', 'received'
+        ],
+        'notes'               => [
+            'notes', 'note', 'remarks', 'remark', 'comments', 'comment'
+        ],
 
         // Item Fields
         'item_code'           => [
@@ -148,8 +154,10 @@ class ReceivingImport implements ToCollection, WithHeadingRow, SkipsEmptyRows
             'ics_ptr_ris'         => '',
             'document_date'       => '',
             'date_received'       => '',
+            'received_by'         => '',
             'stock_keeping_unit'  => '',
             'program_coordinator' => '',
+            'notes'               => '',
 
             'item_code'           => '',
             'item_description'    => '',
@@ -170,7 +178,11 @@ class ReceivingImport implements ToCollection, WithHeadingRow, SkipsEmptyRows
 
                     // Date parsing for serials or standard formatted strings
                     if (in_array($field, ['expiry_date', 'document_date', 'date_received']) && !empty($val)) {
-                        if (is_numeric($val) && (float) $val > 1000) {
+                        // Treat NA / N/A / N.A. / none / - as blank
+                        $naLower = strtolower(trim((string) $val));
+                        if (in_array($naLower, ['na', 'n/a', 'n.a.', 'n.a', 'none', '-', '--', 'nil', 'null'])) {
+                            $val = '';
+                        } elseif (is_numeric($val) && (float) $val > 1000) {
                             try {
                                 $val = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float) $val)
                                     ->format('Y-m-d');
@@ -181,6 +193,9 @@ class ReceivingImport implements ToCollection, WithHeadingRow, SkipsEmptyRows
                             $parsed = date_create($val);
                             if ($parsed) {
                                 $val = $parsed->format('Y-m-d');
+                            } else {
+                                // Could not parse — treat as blank rather than storing garbage
+                                $val = '';
                             }
                         }
                     }

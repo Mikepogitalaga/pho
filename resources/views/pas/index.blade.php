@@ -98,17 +98,22 @@
                               </span>
                          </td>
                          <td class="mobile-card-actions" style="text-align:center;">
-                            <a href="{{ route('pas.view', $slip) }}" class="btn btn-sm btn-outline">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                                View
-                            </a>
-                            @if(auth()->user()?->isAdmin() && $slip->request_status === 'pending_approval')
-                            <form method="POST" action="{{ route('pas.approve', $slip) }}" style="display:inline;" onsubmit="return confirm('Approve this PAS request?')">
-                                @csrf
-                                <button type="submit" class="btn btn-sm btn-primary">Approve</button>
-                            </form>
-                            @endif
-                        </td>
+                             <a href="{{ route('pas.view', $slip) }}" class="btn btn-sm btn-outline">
+                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                 View
+                             </a>
+                             @unless(in_array($displayStatus, ['Released', 'Released through pass', 'Canceled']))
+                             <a href="{{ route('pas.edit', $slip) }}" class="btn btn-sm btn-primary">
+                                 Edit
+                             </a>
+                             @endunless
+                             @if(auth()->user()?->isAdmin() && $slip->request_status === 'pending_approval')
+                             <form method="POST" action="{{ route('pas.approve', $slip) }}" style="display:inline;" onsubmit="return confirm('Approve this PAS request?')">
+                                 @csrf
+                                 <button type="submit" class="btn btn-sm btn-primary">Approve</button>
+                             </form>
+                             @endif
+                         </td>
                     </tr>
                 @empty
                 <tr class="pas-empty-row">

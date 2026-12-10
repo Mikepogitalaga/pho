@@ -22,8 +22,8 @@
         @foreach($releases as $release)
             <td class="text-right">{{ $summaryQtys[$release->id] > 0 ? $summaryQtys[$release->id] : '-' }}</td>
             <td class="text-right">{{ $summaryCosts[$release->id] > 0 ? number_format($summaryCosts[$release->id], 2) : '-' }}</td>
-            <td></td>
-            <td></td>
+            <td class="text-right">{{ $summaryReturned[$release->id] > 0 ? $summaryReturned[$release->id] : '-' }}</td>
+            <td class="text-right">{{ $summaryReturnedCosts[$release->id] > 0 ? number_format($summaryReturnedCosts[$release->id], 2) : '-' }}</td>
         @endforeach
     </tr>
 
@@ -66,8 +66,8 @@
         @foreach($releases as $release)
             <td class="fw-bold text-center">QTY</td>
             <td class="fw-bold text-right">TOTAL COST</td>
-            <td></td>
-            <td></td>
+            <td class="fw-bold text-center">QTY</td>
+            <td class="fw-bold text-right">VALUE</td>
         @endforeach
         <td></td>
         <td></td>
@@ -76,8 +76,9 @@
 
     @foreach($allItems as $item)
         @php
-            $itemTotalQty = array_sum($item['qtys']);
-            $itemTotalCost = array_sum($item['totals']);
+            $itemTotalRisCost = array_sum($item['totals']);
+            $itemTotalReturnedCost = array_sum($item['returnedTotals']);
+            $itemNetCost = $itemTotalRisCost - $itemTotalReturnedCost;
         @endphp
         <tr>
             <td></td>
@@ -90,15 +91,17 @@
                 @php
                     $qty = $item['qtys'][$release->id] ?? 0;
                     $total = $item['totals'][$release->id] ?? 0;
+                    $returnedQty = $item['returnedQtys'][$release->id] ?? 0;
+                    $returnedTotal = $item['returnedTotals'][$release->id] ?? 0;
                 @endphp
                 <td class="text-right">{{ $qty > 0 ? $qty : '-' }}</td>
                 <td class="text-right">{{ $total > 0 ? $total : '-' }}</td>
-                <td></td>
-                <td></td>
+                <td class="text-right">{{ $returnedQty > 0 ? $returnedQty : '-' }}</td>
+                <td class="text-right">{{ $returnedTotal > 0 ? number_format($returnedTotal, 2) : '-' }}</td>
             @endforeach
-            <td class="text-right">{{ $itemTotalQty > 0 ? $itemTotalQty : '-' }}</td>
-            <td class="text-right">-</td>
-            <td class="text-right">{{ $itemTotalCost > 0 ? number_format($itemTotalCost, 2) : '-' }}</td>
+            <td class="text-right">{{ $itemTotalRisCost > 0 ? number_format($itemTotalRisCost, 2) : '-' }}</td>
+            <td class="text-right">{{ $itemTotalReturnedCost > 0 ? number_format($itemTotalReturnedCost, 2) : '-' }}</td>
+            <td class="text-right">{{ $itemNetCost > 0 ? number_format($itemNetCost, 2) : '-' }}</td>
         </tr>
     @endforeach
 </table>

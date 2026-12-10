@@ -14,6 +14,7 @@ use App\Imports\ReceivingImport;
 use App\Traits\GeneratesCodes;
 use App\Traits\ScopesProgramAccess;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
@@ -241,7 +242,7 @@ class ReceivingController extends Controller
                     $item = Item::find((int) $itemData['item_id']);
                 }
                 if (!$item) {
-                    $item = Item::where('name', $itemData['item_description'])->first();
+                    $item = Item::whereMatchingName($itemData['item_description'])->first();
                 }
                 if (!$item) {
                     $item = Item::create([
@@ -257,11 +258,17 @@ class ReceivingController extends Controller
                         'quantity_on_hand'    => 0,
                     ]);
                 } else {
+                    $itemDataName = trim((string) ($itemData['item_description'] ?? ''));
+                    $sameItemName = Item::normalizeName($item->name) === Item::normalizeName($itemDataName);
                     $item->fill([
-                        'name'                => $itemData['item_description'] ?? $item->name,
+                        'name'                => $sameItemName
+                            ? $item->name
+                            : ($itemDataName ?: $item->name),
                         'category'            => $itemData['category'] ?? $item->category,
                         'unit'                => $itemData['uom'] ?? $item->unit,
-                        'description'         => $itemData['item_description'] ?? $item->description,
+                        'description'         => $sameItemName
+                            ? $item->description
+                            : ($itemDataName ?: $item->description),
                         'location'            => $itemData['location'] ?? $item->location,
                         'stock_keeping_unit'  => $request->input('stock_keeping_unit') ?? $item->stock_keeping_unit,
                         'program_coordinator' => $request->input('program_coordinator') ?? $item->program_coordinator,
@@ -465,7 +472,7 @@ class ReceivingController extends Controller
                     $item = Item::find((int) $itemData['item_id']);
                 }
                 if (!$item) {
-                    $item = Item::where('name', $itemData['item_description'])->first();
+                    $item = Item::whereMatchingName($itemData['item_description'])->first();
                 }
 
                 if (!$item) {
@@ -482,11 +489,17 @@ class ReceivingController extends Controller
                         'quantity_on_hand' => 0,
                     ]);
                 } else {
+                    $itemDataName = trim((string) ($itemData['item_description'] ?? ''));
+                    $sameItemName = Item::normalizeName($item->name) === Item::normalizeName($itemDataName);
                     $item->fill([
-                        'name'                => $itemData['item_description'] ?? $item->name,
+                        'name'                => $sameItemName
+                            ? $item->name
+                            : ($itemDataName ?: $item->name),
                         'category'            => $itemData['category'] ?? $item->category,
                         'unit'                => $itemData['uom'] ?? $item->unit,
-                        'description'         => $itemData['item_description'] ?? $item->description,
+                        'description'         => $sameItemName
+                            ? $item->description
+                            : ($itemDataName ?: $item->description),
                         'location'            => $itemData['location'] ?? $item->location,
                         'stock_keeping_unit'  => $request->input('stock_keeping_unit') ?? $item->stock_keeping_unit,
                         'program_coordinator' => $request->input('program_coordinator') ?? $item->program_coordinator,
@@ -635,20 +648,23 @@ class ReceivingController extends Controller
     {
         $headers = [
             'Purchase Order / Source Document No.',
-            'SUPPLIER/DEALER',
-            'ICS /PTR /RIS',
-            'Date(PTR/RIS/ICS)',
+            'Supplier / Dealer',
+            'ICS / PTR / RIS',
+            'Date (PTR/RIS/ICS)',
+            'Date Received',
+            'Received By',
+            'Stock Keeping Unit (Program)',
+            'Program Coordinator',
             'Product Code',
             'Item Description',
-            'Lot_number',
-            'expiry_date',
-            'Quantity_received',
+            'Category',
             'UOM',
-            'unit_cost',
-            'Date Received',
+            'Lot / Batch / Model No.',
+            'Expiry Date / Useful Life',
+            'Quantity Received',
+            'Unit Cost',
             'Location',
-            'Stock Keeping Unit(Program)',
-            'Program Coordinator',
+            'Reorder Level',
         ];
 
         $exampleRows = [
@@ -657,34 +673,60 @@ class ReceivingController extends Controller
                 'MEDIPHARM SUPPLIES CORP',
                 'RIS-2026-101',
                 '2026-10-01',
+                date('Y-m-d'),
+                auth()->user()?->name ?? 'Receiving Officer',
+                'Maternal & Child Health',
+                'Dr. Maria Santos',
                 'DM-26-10-0001',
                 'Paracetamol 500mg Tablet',
+                'DM',
+                'bottle',
                 'LOT2024A',
                 '2027-12-31',
                 100,
-                'bottle',
                 12.50,
-                date('Y-m-d'),
                 'Shelf A-1',
-                'Maternal & Child Health',
-                'Dr. Maria Santos',
+                20,
             ],
             [
                 'PO-2026-0001',
                 'MEDIPHARM SUPPLIES CORP',
                 'RIS-2026-101',
                 '2026-10-01',
+                date('Y-m-d'),
+                auth()->user()?->name ?? 'Receiving Officer',
+                'Maternal & Child Health',
+                'Dr. Maria Santos',
                 '',
                 'Surgical Gloves Size 7.5 (Box of 100)',
+                'DM',
+                'box',
                 'BATCH-8821',
                 '2028-05-30',
                 50,
-                'box',
                 85.00,
-                date('Y-m-d'),
                 'Shelf B-2',
-                'Maternal & Child Health',
-                'Dr. Maria Santos',
+                10,
+            ],
+            [
+                'PO-2026-0002',
+                'GLOBAL HEALTH DIAGNOSTICS',
+                'PTR-2026-045',
+                '2026-10-05',
+                date('Y-m-d'),
+                auth()->user()?->name ?? 'Receiving Officer',
+                'TB DOTS Program',
+                'Juan Dela Cruz',
+                '',
+                'Blood Glucose Test Strips (50s)',
+                'MDL',
+                'box',
+                'BG-2026-99',
+                '2027-06-30',
+                20,
+                450.00,
+                'Storage C',
+                5,
             ],
         ];
 
@@ -708,6 +750,23 @@ class ReceivingController extends Controller
     // Excel Import: Preview Parse (AJAX / JSON)
     // ------------------------------------------------------------------
 
+    private function resolveProgramName(string $value, Collection $programs): string
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return '';
+        }
+
+        $normalized = mb_strtolower($value);
+        $program = $programs->first(
+            fn (Program $program) => mb_strtolower(trim($program->name)) === $normalized
+        ) ?? $programs->first(
+            fn (Program $program) => mb_strtolower(trim((string) $program->description)) === $normalized
+        );
+
+        return $program?->name ?? $value;
+    }
+
     public function importPreview(Request $request)
     {
         $request->validate([
@@ -727,7 +786,155 @@ class ReceivingController extends Controller
                     'message'   => 'The file appears to be empty or contains no readable data rows.',
                     'rows'      => [],
                     'rowErrors' => [],
+                    'groups'    => [],
                 ], 422);
+            }
+
+            // Map rowErrors by 0-based row index (spreadsheet row - 2)
+            $errorsByIndex = [];
+            foreach ($errors as $re) {
+                $idx = $re['row'] - 2;
+                if ($idx >= 0) {
+                    $errorsByIndex[$idx] = $re['errors'];
+                }
+            }
+
+            $allSuppliers = Supplier::orderBy('company_name')->get();
+            $allPrograms = Program::all();
+            $allowedPrograms = $this->isProgramScopedViewer() ? $this->viewableProgramNames() : null;
+
+            // Group rows by PO / Source Doc No, ICS / PTR / RIS, and Stock Keeping Unit (Program)
+            $groups = [];
+            $lastGroupKey = null;
+            $lastHeaderData = [
+                'po_number'           => '',
+                'supplier_dealer'     => '',
+                'ics_ptr_ris'         => '',
+                'document_date'       => '',
+                'date_received'       => '',
+                'received_by'         => '',
+                'stock_keeping_unit'  => '',
+                'program_coordinator' => '',
+                'location'            => '',
+                'notes'               => '',
+            ];
+
+            foreach ($rows as $index => $row) {
+                $hasPo      = filled($row['po_number'] ?? null);
+                $hasIcs     = filled($row['ics_ptr_ris'] ?? null);
+                $hasProgram = filled($row['stock_keeping_unit'] ?? null);
+
+                // Forward-fill if completely empty headers and we already have a group
+                if (!$hasPo && !$hasIcs && !$hasProgram && $lastGroupKey !== null) {
+                    $row['po_number']           = $lastHeaderData['po_number'];
+                    $row['supplier_dealer']     = !empty($row['supplier_dealer']) ? $row['supplier_dealer'] : $lastHeaderData['supplier_dealer'];
+                    $row['ics_ptr_ris']         = $lastHeaderData['ics_ptr_ris'];
+                    $row['document_date']       = !empty($row['document_date']) ? $row['document_date'] : $lastHeaderData['document_date'];
+                    $row['date_received']       = !empty($row['date_received']) ? $row['date_received'] : $lastHeaderData['date_received'];
+                    $row['received_by']         = !empty($row['received_by']) ? $row['received_by'] : $lastHeaderData['received_by'];
+                    $row['stock_keeping_unit']  = $lastHeaderData['stock_keeping_unit'];
+                    $row['program_coordinator'] = !empty($row['program_coordinator']) ? $row['program_coordinator'] : $lastHeaderData['program_coordinator'];
+                    $row['location']            = !empty($row['location']) ? $row['location'] : $lastHeaderData['location'];
+                    $row['notes']               = !empty($row['notes']) ? $row['notes'] : $lastHeaderData['notes'];
+                }
+
+                $po  = trim((string) ($row['po_number'] ?? ''));
+                $ics = trim((string) ($row['ics_ptr_ris'] ?? ''));
+                $sku = $this->resolveProgramName(
+                    (string) ($row['stock_keeping_unit'] ?? ''),
+                    $allPrograms
+                );
+                $row['stock_keeping_unit'] = $sku;
+
+                $groupKey = mb_strtoupper($po) . '|||' . mb_strtoupper($ics) . '|||' . mb_strtoupper($sku);
+
+                if (!isset($groups[$groupKey])) {
+                    $supplierName = trim((string) ($row['supplier_dealer'] ?? ''));
+                    $matchedSupplier = null;
+                    if ($supplierName !== '') {
+                        $lower = mb_strtolower($supplierName);
+                        $matchedSupplier = $allSuppliers->first(function ($s) use ($lower) {
+                            $comp = mb_strtolower($s->company_name);
+                            return $comp === $lower || (strlen($lower) > 3 && (str_contains($comp, $lower) || str_contains($lower, $comp)));
+                        });
+                    }
+
+                    $groupErrors = [];
+                    if ($allowedPrograms !== null && $sku !== '' && !in_array($sku, $allowedPrograms, true)) {
+                        $groupErrors[] = "Program '{$sku}' is not accessible by your account.";
+                    }
+
+                    $groups[$groupKey] = [
+                        'group_index'         => count($groups),
+                        'group_key'           => $groupKey,
+                        'po_number'           => $po,
+                        'ics_ptr_ris'         => $ics,
+                        'stock_keeping_unit'  => $sku,
+                        'supplier_dealer'     => $supplierName,
+                        'supplier_id'         => $matchedSupplier?->id,
+                        'matched_supplier'    => $matchedSupplier?->company_name,
+                        'document_date'       => $row['document_date'] ?? '',
+                        'date_received'       => !empty($row['date_received']) ? $row['date_received'] : now()->toDateString(),
+                        'received_by'         => $row['received_by'] ?? '',
+                        'program_coordinator' => $row['program_coordinator'] ?? '',
+                        'location'            => $row['location'] ?? '',
+                        'notes'               => $row['notes'] ?? '',
+                        'items'               => [],
+                        'errors'              => $groupErrors,
+                        'error_count'         => count($groupErrors),
+                    ];
+                } else {
+                    if (empty($groups[$groupKey]['supplier_dealer']) && !empty($row['supplier_dealer'])) {
+                        $groups[$groupKey]['supplier_dealer'] = trim($row['supplier_dealer']);
+                        $lower = mb_strtolower(trim($row['supplier_dealer']));
+                        $matchedSupplier = $allSuppliers->first(function ($s) use ($lower) {
+                            $comp = mb_strtolower($s->company_name);
+                            return $comp === $lower || (strlen($lower) > 3 && (str_contains($comp, $lower) || str_contains($lower, $comp)));
+                        });
+                        $groups[$groupKey]['supplier_id'] = $matchedSupplier?->id;
+                        $groups[$groupKey]['matched_supplier'] = $matchedSupplier?->company_name;
+                    }
+                    if (empty($groups[$groupKey]['document_date']) && !empty($row['document_date'])) {
+                        $groups[$groupKey]['document_date'] = $row['document_date'];
+                    }
+                    if (empty($groups[$groupKey]['received_by']) && !empty($row['received_by'])) {
+                        $groups[$groupKey]['received_by'] = $row['received_by'];
+                    }
+                    if (empty($groups[$groupKey]['program_coordinator']) && !empty($row['program_coordinator'])) {
+                        $groups[$groupKey]['program_coordinator'] = $row['program_coordinator'];
+                    }
+                    if (empty($groups[$groupKey]['location']) && !empty($row['location'])) {
+                        $groups[$groupKey]['location'] = $row['location'];
+                    }
+                    if (empty($groups[$groupKey]['notes']) && !empty($row['notes'])) {
+                        $groups[$groupKey]['notes'] = $row['notes'];
+                    }
+                }
+
+                $row['original_row'] = $index + 2;
+                $rowErrors = $errorsByIndex[$index] ?? [];
+                $row['errors'] = $rowErrors;
+
+                if (!empty($rowErrors)) {
+                    $groups[$groupKey]['errors'] = array_merge($groups[$groupKey]['errors'], $rowErrors);
+                    $groups[$groupKey]['error_count'] += count($rowErrors);
+                }
+
+                $groups[$groupKey]['items'][] = $row;
+
+                $lastGroupKey = $groupKey;
+                $lastHeaderData = [
+                    'po_number'           => $row['po_number'] ?? '',
+                    'supplier_dealer'     => $row['supplier_dealer'] ?? '',
+                    'ics_ptr_ris'         => $row['ics_ptr_ris'] ?? '',
+                    'document_date'       => $row['document_date'] ?? '',
+                    'date_received'       => $row['date_received'] ?? '',
+                    'received_by'         => $row['received_by'] ?? '',
+                    'stock_keeping_unit'  => $row['stock_keeping_unit'] ?? '',
+                    'program_coordinator' => $row['program_coordinator'] ?? '',
+                    'location'            => $row['location'] ?? '',
+                    'notes'               => $row['notes'] ?? '',
+                ];
             }
 
             // Extract primary receiving header information from rows
@@ -737,6 +944,7 @@ class ReceivingController extends Controller
                 'ics_ptr_ris'         => '',
                 'document_date'       => '',
                 'date_received'       => '',
+                'received_by'         => '',
                 'stock_keeping_unit'  => '',
                 'program_coordinator' => '',
             ];
@@ -749,13 +957,20 @@ class ReceivingController extends Controller
                 }
             }
 
+            $groupsList = array_values($groups);
+
             return response()->json([
-                'success'    => true,
-                'headerData' => $headerData,
-                'rows'       => $rows,
-                'rowErrors'  => $errors,
-                'count'      => count($rows),
-                'errorCount' => count($errors),
+                'success'        => true,
+                'is_multi_group' => count($groupsList) > 1,
+                'total_groups'   => count($groupsList),
+                'total_items'    => count($rows),
+                'total_errors'   => count($errors),
+                'groups'         => $groupsList,
+                'headerData'     => $headerData,
+                'rows'           => $rows,
+                'rowErrors'      => $errors,
+                'count'          => count($rows),
+                'errorCount'     => count($errors),
             ]);
         } catch (\Maatwebsite\Excel\Validators\ValidationException $e) {
             $failures = $e->failures();
@@ -771,6 +986,7 @@ class ReceivingController extends Controller
                 'details'   => $messages,
                 'rows'      => [],
                 'rowErrors' => [],
+                'groups'    => [],
             ], 422);
         } catch (\Throwable $e) {
             Log::error('Receiving Excel import failed', ['exception' => $e]);
@@ -779,8 +995,279 @@ class ReceivingController extends Controller
                 'message' => 'Could not read the file: ' . $e->getMessage(),
                 'rows'    => [],
                 'rowErrors' => [],
+                'groups'  => [],
             ], 422);
         }
     }
-}
 
+    // ------------------------------------------------------------------
+    // Excel Import: Bulk Store Multiple Receivings
+    // ------------------------------------------------------------------
+
+    public function importStore(Request $request)
+    {
+        $groups = $request->input('groups', []);
+
+        if (empty($groups) || !is_array($groups)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No receiving data provided for import.',
+            ], 422);
+        }
+
+        $allPrograms = Program::all();
+        foreach ($groups as &$group) {
+            $group['stock_keeping_unit'] = $this->resolveProgramName(
+                (string) ($group['stock_keeping_unit'] ?? ''),
+                $allPrograms
+            );
+        }
+        unset($group);
+
+        if ($this->isProgramScopedViewer()) {
+            $allowed = $this->viewableProgramNames();
+            foreach ($groups as $grp) {
+                $sku = trim((string) ($grp['stock_keeping_unit'] ?? ''));
+                if ($sku !== '' && !in_array($sku, $allowed, true)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Permission denied: you cannot import records for program '{$sku}'.",
+                    ], 403);
+                }
+            }
+        }
+
+        $allSuppliers = Supplier::all();
+        $allProgramsByName = $allPrograms->keyBy('name');
+
+        $yy = now()->format('y');
+        $mm = now()->format('m');
+
+        $createdReceivingIds = [];
+        $totalItemsCreated = 0;
+
+        try {
+            DB::transaction(function () use (
+                $groups,
+                $allSuppliers,
+                $allProgramsByName,
+                $yy,
+                $mm,
+                &$createdReceivingIds,
+                &$totalItemsCreated
+            ) {
+                $runningSequences = [];
+
+                foreach ($groups as $group) {
+                    $itemsData = $group['items'] ?? [];
+                    if (empty($itemsData)) {
+                        continue;
+                    }
+
+                    // 1. Resolve Supplier
+                    $supplierId = !empty($group['supplier_id']) ? (int) $group['supplier_id'] : null;
+                    if (!$supplierId || !$allSuppliers->contains('id', $supplierId)) {
+                        $supplierName = trim((string) ($group['supplier_dealer'] ?? ''));
+                        if ($supplierName !== '') {
+                            $lower = mb_strtolower($supplierName);
+                            $matched = $allSuppliers->first(function ($s) use ($lower) {
+                                return mb_strtolower($s->company_name) === $lower;
+                            });
+
+                            if ($matched) {
+                                $supplierId = $matched->id;
+                            } else {
+                                $type = stripos($supplierName, 'DOH') !== false ? 'DOH' : 'GSO';
+                                $newSup = Supplier::create([
+                                    'company_name'  => $supplierName,
+                                    'supplier_type' => $type,
+                                ]);
+                                $allSuppliers->push($newSup);
+                                $supplierId = $newSup->id;
+                            }
+                        } else {
+                            $first = $allSuppliers->first();
+                            if ($first) {
+                                $supplierId = $first->id;
+                            } else {
+                                $newSup = Supplier::create([
+                                    'company_name'  => 'General Supplier',
+                                    'supplier_type' => 'GSO',
+                                ]);
+                                $allSuppliers->push($newSup);
+                                $supplierId = $newSup->id;
+                            }
+                        }
+                    }
+
+                    // 2. Dates & Group Info
+                    $naValues  = ['na', 'n/a', 'n.a.', 'n.a', 'none', '-', '--', 'nil', 'null'];
+                    $rawDocDate  = trim((string) ($group['document_date'] ?? ''));
+                    $rawDateRec  = trim((string) ($group['date_received'] ?? ''));
+                    $docDate      = (!empty($rawDocDate) && !in_array(strtolower($rawDocDate), $naValues))
+                        ? date('Y-m-d', strtotime($rawDocDate)) : null;
+                    $dateReceived = (!empty($rawDateRec) && !in_array(strtolower($rawDateRec), $naValues))
+                        ? date('Y-m-d', strtotime($rawDateRec)) : now()->toDateString();
+                    $poNumber     = trim((string) ($group['po_number'] ?? '')) ?: null;
+                    $icsPtrRis    = trim((string) ($group['ics_ptr_ris'] ?? '')) ?: null;
+                    $receivedBy   = trim((string) ($group['received_by'] ?? '')) ?: (auth()->user()?->name ?? 'System Import');
+                    $sku          = trim((string) ($group['stock_keeping_unit'] ?? '')) ?: null;
+                    $coord        = trim((string) ($group['program_coordinator'] ?? '')) ?: null;
+                    $loc          = trim((string) ($group['location'] ?? '')) ?: null;
+                    $notes        = trim((string) ($group['notes'] ?? '')) ?: ('Bulk imported from Excel on ' . now()->format('Y-m-d H:i'));
+
+                    // 3. Create Receiving
+                    $receiving = Receiving::create([
+                        'po_number'              => $poNumber,
+                        'source_document_number' => $poNumber,
+                        'ics_ptr_ris'            => $icsPtrRis,
+                        'document_date'          => $docDate,
+                        'supplier_id'            => $supplierId,
+                        'date_received'          => $dateReceived,
+                        'received_by'            => $receivedBy,
+                        'stock_keeping_unit'     => $sku,
+                        'program_coordinator'    => $coord,
+                        'location'               => $loc,
+                        'notes'                  => $notes,
+                    ]);
+
+                    $createdReceivingIds[] = $receiving->id;
+
+                    // Determine program prefix for auto-generating product codes
+                    $progPrefix = 'DM';
+                    if ($sku && isset($allProgramsByName[$sku]) && !empty($allProgramsByName[$sku]->description)) {
+                        $progPrefix = strtoupper(trim($allProgramsByName[$sku]->description));
+                    }
+
+                    // 4. Create Receiving Items & Inventory Items
+                    foreach ($itemsData as $itemData) {
+                        $desc = trim((string) ($itemData['item_description'] ?? ''));
+                        if ($desc === '') {
+                            continue;
+                        }
+
+                        $qty = (int) ($itemData['quantity_received'] ?? 0);
+                        if ($qty <= 0) {
+                            $qty = 1;
+                        }
+
+                        // Product Code
+                        $itemCode = trim((string) ($itemData['item_code'] ?? ''));
+                        if ($itemCode === '') {
+                            if (!isset($runningSequences[$progPrefix])) {
+                                $pattern = "{$progPrefix}-{$yy}-{$mm}%";
+                                $runningSequences[$progPrefix] = (int) $this->nextYearSequence(ReceivingItem::class, 'item_code', $pattern);
+                            }
+                            $seq = $runningSequences[$progPrefix]++;
+                            $itemCode = "{$progPrefix}-{$yy}-{$mm}-" . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+                        }
+
+                        // Find or create catalog Item
+                        $catItem = Item::whereMatchingName($desc)->first();
+                        $uom = trim((string) ($itemData['uom'] ?? '')) ?: null;
+                        $cost = isset($itemData['unit_cost']) && is_numeric($itemData['unit_cost']) ? (float) $itemData['unit_cost'] : null;
+                        $itemLoc = trim((string) ($itemData['location'] ?? '')) ?: $loc;
+                        $cat = trim((string) ($itemData['category'] ?? 'DM')) ?: 'DM';
+                        $reorder = isset($itemData['reorder_level']) && is_numeric($itemData['reorder_level']) ? (int) $itemData['reorder_level'] : 0;
+
+                        if (!$catItem) {
+                            $catItem = Item::create([
+                                'name'                => $desc,
+                                'category'            => $cat,
+                                'unit'                => $uom,
+                                'description'         => $desc,
+                                'location'            => $itemLoc,
+                                'stock_keeping_unit'  => $sku,
+                                'program_coordinator' => $coord,
+                                'unit_cost'           => $cost,
+                                'reorder_level'       => $reorder,
+                                'quantity_on_hand'    => 0,
+                            ]);
+                        } else {
+                            $catItem->fill([
+                                'category'            => $cat ?: $catItem->category,
+                                'unit'                => $uom ?: $catItem->unit,
+                                'location'            => $itemLoc ?: $catItem->location,
+                                'stock_keeping_unit'  => $sku ?: $catItem->stock_keeping_unit,
+                                'program_coordinator' => $coord ?: $catItem->program_coordinator,
+                            ]);
+                            if ($cost !== null) {
+                                $catItem->unit_cost = $cost;
+                            }
+                            $catItem->save();
+                        }
+
+                        // Expiry date parsing
+                        $expiry = null;
+                        $naValues = ['na', 'n/a', 'n.a.', 'n.a', 'none', '-', '--', 'nil', 'null'];
+                        $rawExpiry = trim((string) ($itemData['expiry_date'] ?? ''));
+                        if (!empty($rawExpiry) && !in_array(strtolower($rawExpiry), $naValues)) {
+                            $parsedExp = date_create($rawExpiry);
+                            if ($parsedExp) {
+                                $expiry = $parsedExp->format('Y-m-d');
+                            }
+                        }
+
+                        // Lot number
+                        $lot = trim((string) ($itemData['lot_number'] ?? '')) ?: null;
+
+                        // Create ReceivingItem
+                        ReceivingItem::create([
+                            'receiving_id'      => $receiving->id,
+                            'item_id'           => $catItem->id,
+                            'item_code'         => $itemCode,
+                            'category'          => $cat,
+                            'item_description'  => $desc,
+                            'quantity_received' => $qty,
+                            'uom'               => $uom,
+                            'lot_number'        => $lot,
+                            'expiry_date'       => $expiry,
+                            'unit_cost'         => $cost,
+                            'location'          => $itemLoc,
+                        ]);
+
+                        // Increment quantity on hand
+                        $catItem->increment('quantity_on_hand', $qty);
+                        $totalItemsCreated++;
+                    }
+
+                    // Audit log for this receiving
+                    try {
+                        AuditLog::create([
+                            'user_id'      => auth()->id(),
+                            'user_name'    => auth()->user()?->name ?? 'System',
+                            'action'       => 'created',
+                            'module'       => 'Receiving',
+                            'record_id'    => $receiving->id,
+                            'record_label' => 'Receiving #' . $receiving->id . ' (PO: ' . ($receiving->po_number ?? 'N/A') . ', SKU: ' . ($receiving->stock_keeping_unit ?? 'N/A') . ')',
+                            'changes'      => ['source' => 'Bulk Excel Import', 'items_count' => count($itemsData)],
+                            'ip_address'   => request()->ip(),
+                        ]);
+                    } catch (\Throwable) {}
+                }
+            });
+
+            $countReceivings = count($createdReceivingIds);
+            $idsStr = '#' . implode(', #', $createdReceivingIds);
+            $msg = "Successfully imported {$countReceivings} receiving(s) ({$idsStr}) with {$totalItemsCreated} total item(s).";
+
+            session()->flash('success', $msg);
+
+            return response()->json([
+                'success'          => true,
+                'message'          => $msg,
+                'receivings_count' => $countReceivings,
+                'items_count'      => $totalItemsCreated,
+                'receiving_ids'    => $createdReceivingIds,
+                'redirect_url'     => route('receivings.index'),
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Bulk receiving import failed', ['exception' => $e]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Import could not be completed: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+}

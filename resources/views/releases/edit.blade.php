@@ -28,6 +28,25 @@
     border-color: rgba(37, 99, 235, 0.45);
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
+.return-modal-backdrop[hidden] { display: none; }
+.return-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: rgba(15, 23, 42, 0.58);
+}
+.return-modal {
+    width: min(760px, 100%);
+    max-height: min(85vh, 760px);
+    overflow: auto;
+    padding: 1.25rem;
+    background: var(--surface, #fff);
+    border-radius: 1rem;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+}
 </style>
 @endpush
 
@@ -49,6 +68,7 @@
         <form action="{{ route('releases.update', $release) }}" method="POST" class="stack" id="releaseForm">
             @csrf
             @method('PUT')
+            <input type="hidden" name="return_token" value="{{ $returnToken ?? (string) \Illuminate\Support\Str::uuid() }}">
 
             {{-- Row 1: Reference Numbers --}}
             <div class="form-grid-3">
@@ -151,7 +171,7 @@
                         <option value="Released" @selected(($release->status ?? '') === 'Released')>Released</option>
                         <option value="Released through pass" @selected(($release->status ?? '') === 'Released through pass')>Released through pass</option>
                         <option value="Canceled" @selected(($release->status ?? '') === 'Canceled')>Canceled</option>
-                        <option value="Returned" @selected(($release->status ?? '') === 'Returned')>Returned</option>
+                        <option value="Returned" @selected(in_array(old('status', $release->status ?? ''), ['Returned', 'Released/Returned'], true))>Returned</option>
                     </select>
                 </div>
                 <div class="form-group">
@@ -172,6 +192,75 @@
                 @enderror
             </div>
 
+            <div id="returnModal" class="return-modal-backdrop" @if(!$errors->has('returns') && !$errors->has('return_token') && !collect($errors->keys())->contains(fn ($key) => str_starts_with($key, 'returns.'))) hidden @endif>
+                <section class="return-modal" role="dialog" aria-modal="true" aria-labelledby="returnModalTitle">
+                    <h2 id="returnModalTitle" class="section-title">Record returned items</h2>
+                    <p class="page-description">Select the items received back and enter the quantities. Previously returned quantities are shown and cannot be duplicated.</p>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Select</th>
+                                    <th>Item</th>
+                                    <th>Released</th>
+                                    <th>Returned</th>
+                                    <th>Remaining</th>
+                                    <th>Returning now</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($release->items as $returnItem)
+                                    @php
+                                        $previouslyReturned = (int) (($returnTotals ?? collect())->get($returnItem->id, 0));
+                                        $remainingToReturn = max(0, (int) $returnItem->quantity_released - $previouslyReturned);
+                                    @endphp
+                                    <tr>
+                                        <td>
+                                            <input type="checkbox"
+                                                class="return-item-checkbox"
+                                                name="returns[{{ $returnItem->id }}][selected]"
+                                                value="1"
+                                                aria-label="Select {{ ($returnItem->relationLoaded('item') ? $returnItem->getRelation('item')?->name : null) ?? $returnItem->item_description }}"
+                                                @checked(old("returns.{$returnItem->id}.selected"))
+                                                @disabled($remainingToReturn === 0)>
+                                        </td>
+                                        <td>{{ ($returnItem->relationLoaded('item') ? $returnItem->getRelation('item')?->name : null) ?? $returnItem->item_description }}</td>
+                                        <td>{{ number_format($returnItem->quantity_released) }}</td>
+                                        <td>{{ number_format($previouslyReturned) }}</td>
+                                        <td>{{ number_format($remainingToReturn) }}</td>
+                                        <td>
+                                            <input type="number"
+                                                class="return-quantity-input"
+                                                name="returns[{{ $returnItem->id }}][quantity]"
+                                                value="{{ old("returns.{$returnItem->id}.quantity", 0) }}"
+                                                min="0"
+                                                max="{{ $remainingToReturn }}"
+                                                step="1"
+                                                @disabled($remainingToReturn === 0 || !old("returns.{$returnItem->id}.selected"))
+                                                style="width: 6rem;"
+                                                aria-label="Quantity to return for {{ ($returnItem->relationLoaded('item') ? $returnItem->getRelation('item')?->name : null) ?? $returnItem->item_description }}">
+                                            @error("returns.{$returnItem->id}.quantity")
+                                                <span role="alert" style="display:block;color:var(--danger);font-size:0.82rem;">{{ $message }}</span>
+                                            @enderror
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    @error('returns')
+                        <p role="alert" style="color: var(--danger);">{{ $message }}</p>
+                    @enderror
+                    @error('return_token')
+                        <p role="alert" style="color: var(--danger);">{{ $message }}</p>
+                    @enderror
+                    <div class="form-actions" style="justify-content:flex-end; margin-top:1rem;">
+                        <button type="button" class="btn btn-secondary" id="cancelReturnSelection">Cancel</button>
+                        <button type="button" class="btn btn-primary" id="applyReturnSelection">Use selected returns</button>
+                    </div>
+                </section>
+            </div>
+
             {{-- Released Items --}}
             <div>
                 <h2 class="section-title">Released Items <span style="color: var(--danger);">*</span></h2>
@@ -188,7 +277,7 @@
                                 return [
                                     '_release_item_id' => $ri->id,
                                     'item_id'          => $ri->item_id,
-                                    'item_description' => $ri->item_description ?? ($ri->item?->name ?? ''),
+                                    'item_description' => $ri->item_description ?? ($ri->relationLoaded('item') ? $ri->getRelation('item')?->name : null) ?? '',
                                     'lot_number'       => $ri->lot_number ?? '',
                                     'expiry_date'      => $ri->expiry_date ?? '',
                                     'quantity_released' => $ri->quantity_released,
@@ -384,6 +473,10 @@
             'expiry'     => '',
         ]]
     )->filter(fn($item) => filled($item['code']) || filled($item['name']))->values()->toArray()) !!};
+    const pasUsageData      = {!! json_encode($pasUsage ?? []) !!};
+    const pasUsageByCode      = pasUsageData.by_code || {};
+    const pasUsageByDescription = pasUsageData.by_description || {};
+    const pasUsageById        = pasUsageData.by_id || {};
 
     (function () {
         const ptrTypeSelect  = document.getElementById('ptrTypeSelect');
@@ -528,6 +621,7 @@
             const lower = searchText.toLowerCase().trim();
             const seen = new Set();
             const filtered = allItemsData.filter(it => {
+                if ((it.qty || 0) === 0) return false;
                 if (lower && !it.name.toLowerCase().includes(lower)) return false;
                 if (seen.has(it.name.toLowerCase())) return false;
                 seen.add(it.name.toLowerCase());
@@ -564,26 +658,109 @@
                 descInput.value = item.name;
                 descInput.title = item.name;
             }
-            if (phocodeInput)  phocodeInput.value  = item.code || '';
-            if (itemIdHidden)  itemIdHidden.value  = item.id || '';
+            if (phocodeInput)  phocodeInput.value  = item.code != null ? item.code : '';
+            if (itemIdHidden)  itemIdHidden.value  = item.id != null ? item.id : '';
             if (uomInput)      uomInput.value      = item.uom || '';
             if (unitCostInput) unitCostInput.value = item.cost || '';
             if (lotInput)      lotInput.value      = item.lot_number || '';
             if (expiryInput)   expiryInput.value   = item.expiry || '';
-            if (quantityInput) quantityInput.placeholder = 'Available: ' + (item.qty || 0);
+            if (quantityInput) quantityInput.placeholder = (String(item.code) === '0') ? 'Available: —' : ('Available: ' + (item.qty || 0));
             calcTotal(row);
         }
 
-        function calcTotal(row) {
-            const qty  = parseFloat(row.querySelector('.item-quantity-input').value) || 0;
-            const cost = parseFloat(row.querySelector('.item-unit-cost-input').value) || 0;
-            const disp = row.querySelector('.item-totalcost-display');
-            if (disp) {
-                disp.value = qty && cost ? (qty * cost).toFixed(2) : '';
-            }
-        }
+         function calcTotal(row) {
+             const qty  = parseFloat(row.querySelector('.item-quantity-input').value) || 0;
+             const cost = parseFloat(row.querySelector('.item-unit-cost-input').value) || 0;
+             const disp = row.querySelector('.item-totalcost-display');
+             if (disp) {
+                 disp.value = qty && cost ? (qty * cost).toFixed(2) : '';
+             }
+         }
 
-        function bindPhocodeAutocomplete(row) {
+         // Resolve the inventory entry behind a row (by PHO code, then item id, then description)
+         function getRowItemEntry(row) {
+             const codeHidden = row.querySelector('.item-code-select');
+             const idHidden   = row.querySelector('.item-id-select');
+             const descInput  = row.querySelector('.item-description-input');
+             if (codeHidden && codeHidden.value) {
+                 const byCode = allItemsData.find(it => (it.code || '') === codeHidden.value);
+                 if (byCode) return byCode;
+             }
+             if (idHidden && idHidden.value) {
+                 const byId = allItemsData.find(it => String(it.id) === String(idHidden.value));
+                 if (byId) return byId;
+             }
+             if (descInput && descInput.value.trim()) {
+                 const v = descInput.value.trim().toLowerCase();
+                 const byName = allItemsData.find(it => (it.name || '').toLowerCase() === v);
+                 if (byName) return byName;
+             }
+             return null;
+         }
+
+         // Row-level availability key. Track stock per PHO code, falling back to item id.
+         const usageKey = e => {
+             if (!e) return '';
+             if (e.code) return 'code:' + String(e.code);
+             return 'id:' + String(e.id);
+         };
+
+         // Total stock a row may draw from, per code or item id.
+         function stockForKey(entry, key) {
+             if (String(key).startsWith('code:')) {
+                 const code = String(key).slice(5);
+                 return allItemsData.reduce(
+                     (sum, it) => sum + ((String(it.code || '') === code) ? (parseFloat(it.qty) || 0) : 0),
+                     0
+                 );
+             }
+             return parseFloat(entry.qty) || 0;
+         }
+
+         // PAS allocations are not included in the receiving-code availability.
+         function pastUsageForKey(key) {
+             if (!key) return 0;
+             if (String(key).startsWith('code:')) {
+                 const code = String(key).slice(5);
+                 if (Object.prototype.hasOwnProperty.call(pasUsageByCode, code)) {
+                     return parseFloat(pasUsageByCode[code]) || 0;
+                 }
+                 return 0;
+             }
+             if (String(key).startsWith('id:')) {
+                 const id = String(key).slice(3);
+                 if (Object.prototype.hasOwnProperty.call(pasUsageById, id)) {
+                     return parseFloat(pasUsageById[id]) || 0;
+                 }
+                 return 0;
+             }
+             return 0;
+         }
+
+         // Code availability already accounts for other releases; subtract PAS
+         // allocations and other rows in this form. Code "0" has no on-hand quantity.
+         function refreshAvailability() {
+             const rows    = Array.from(releaseItems.querySelectorAll('.release-item-row'));
+             const entries = rows.map(getRowItemEntry);
+             const keys    = entries.map(usageKey);
+             rows.forEach((row, i) => {
+                 const qtyInput = row.querySelector('.item-quantity-input');
+                 if (!qtyInput) return;
+                 const codeVal = (row.querySelector('.item-code-select')?.value || '').trim();
+                 if (codeVal === '0') { qtyInput.placeholder = 'Available: —'; return; }
+                 if (!entries[i] || !keys[i]) { qtyInput.placeholder = 'Available: 0'; return; }
+                 const baseQty = Math.max(stockForKey(entries[i], keys[i]) - pastUsageForKey(keys[i]), 0);
+                 let used = 0;
+                 rows.forEach((r, j) => {
+                     if (i === j || keys[j] !== keys[i]) return;
+                     const q = r.querySelector('.item-quantity-input');
+                     used += parseFloat(q && q.value) || 0;
+                 });
+                 qtyInput.placeholder = 'Available: ' + Math.max(baseQty - used, 0);
+             });
+         }
+
+         function bindPhocodeAutocomplete(row) {
             const phocodeInput = row.querySelector('.item-phocode-input');
             if (!phocodeInput) return;
 
@@ -610,8 +787,9 @@
                 dd.innerHTML = '';
                 const q = query.toLowerCase().trim();
                 const seen = new Set();
-                const filtered = allItemsData.filter(function(item) {
-                    if (q && !((item.code && item.code.toLowerCase().includes(q)) || item.name.toLowerCase().includes(q))) return false;
+            const filtered = allItemsData.filter(function(item) {
+                if ((item.qty || 0) === 0) return false;
+                if (q && !((item.code && item.code.toLowerCase().includes(q)) || item.name.toLowerCase().includes(q))) return false;
                     if (seen.has(item.code)) return false;
                     seen.add(item.code);
                     return true;
@@ -620,20 +798,21 @@
                 filtered.forEach(function(item) {
                     const opt = document.createElement('div');
                     Object.assign(opt.style, { padding: '10px 12px', cursor: 'pointer', borderBottom: '1px solid #f0f0f0' });
-                    opt.textContent = item.code + ' — ' + item.name + ' (' + (item.qty || 0) + ' available' + (item.expiry ? ' | Exp: ' + item.expiry : '') + ')';
+                    opt.textContent = ((String(item.code) === '0' || (item.qty || 0) === 0) ? item.name : (item.code + ' — ' + item.name)) + ((String(item.code) === '0' || (item.qty || 0) === 0) ? '' : ' (' + ((item.qty || 0) + ' available') + (item.expiry ? ' | Exp: ' + item.expiry : '') + ')');
                     opt.addEventListener('mouseover', function() { this.style.background = '#f5f5f5'; });
                     opt.addEventListener('mouseout',  function() { this.style.background = 'transparent'; });
                     opt.addEventListener('click', function() {
                         phocodeInput.value = item.code;
                         dd.style.display = 'none';
                         applyItemToRow(row, item);
+                        refreshAvailability();
                     });
                     dd.appendChild(opt);
                 });
                 dd.style.display = 'block';
             }
 
-            phocodeInput.addEventListener('input', function () { showOptions(this.value); });
+            phocodeInput.addEventListener('input', function () { showOptions(this.value); refreshAvailability(); });
             phocodeInput.addEventListener('focus', function () { showOptions(this.value); });
             phocodeInput.addEventListener('blur',  function () { setTimeout(function () { dd.style.display = 'none'; }, 200); });
         }
@@ -655,9 +834,10 @@
                     const typed = descInput.value.trim().toLowerCase();
                     if (!typed) return;
 
-                    let match = allItemsData.find(i => i.name.toLowerCase() === typed || (i.code && i.code.toLowerCase() === typed) || i.id.toString() === typed);
+                    const pool = allItemsData.filter(i => (i.qty || 0) !== 0);
+                    let match = pool.find(i => i.name.toLowerCase() === typed || (i.code && i.code.toLowerCase() === typed) || i.id.toString() === typed);
                     if (!match) {
-                        match = allItemsData.find(i => i.name.toLowerCase().includes(typed) || (i.code && i.code.toLowerCase().includes(typed)));
+                        match = pool.find(i => i.name.toLowerCase().includes(typed) || (i.code && i.code.toLowerCase().includes(typed)));
                     }
                     if (match) {
                         applyItemToRow(row, match);
@@ -754,6 +934,7 @@
             }
 
             calcTotal(row);
+            refreshAvailability();
         }
 
         Array.from(releaseItems.querySelectorAll('.release-item-row')).forEach(row => {
@@ -762,19 +943,20 @@
             const phocodeInput = row.querySelector('.item-phocode-input');
             const itemIdHidden = row.querySelector('.item-id-select');
             const qtyInput     = row.querySelector('.item-quantity-input');
-            if (descInput && descInput.value.trim()) {
+             if (descInput && descInput.value.trim()) {
                 const lower = descInput.value.trim().toLowerCase();
-                const match = allItemsData.find(i => i.name.toLowerCase() === lower || (i.code && i.code.toLowerCase() === lower));
+                const match = allItemsData.filter(i => (i.qty || 0) !== 0).find(i => i.name.toLowerCase() === lower || (i.code && i.code.toLowerCase() === lower));
                 if (match) {
                     if (phocodeInput && !phocodeInput.value) phocodeInput.value = match.code;
                     if (itemIdHidden && !itemIdHidden.value) itemIdHidden.value = match.id;
                     if (qtyInput && (!qtyInput.placeholder || qtyInput.placeholder === 'Available: 0')) {
-                        qtyInput.placeholder = 'Available: ' + (match.qty || 0);
+                        qtyInput.placeholder = (String(match.code) === '0') ? 'Available: —' : ('Available: ' + (match.qty || 0));
                     }
                 }
             }
         });
         updateIndexes();
+        refreshAvailability();
 
         if (addItemButton) {
             addItemButton.addEventListener('click', () => {
@@ -783,6 +965,7 @@
                 bindRowEvents(row);
                 releaseItems.appendChild(row);
                 updateIndexes();
+                refreshAvailability();
             });
         }
 
@@ -836,12 +1019,50 @@
     (function () {
         var statusSelect = document.getElementById('releaseStatusSelect');
         var statusReasonGroup = document.getElementById('statusReasonGroup');
+        var returnModal = document.getElementById('returnModal');
+        var cancelReturns = document.getElementById('cancelReturnSelection');
+        var applyReturns = document.getElementById('applyReturnSelection');
+        var previousStatus = statusSelect ? statusSelect.value : '';
+
+        function closeReturnModal(restoreStatus) {
+            if (returnModal) returnModal.hidden = true;
+            if (restoreStatus && statusSelect) statusSelect.value = previousStatus;
+        }
+
+        function syncReturnQuantity(checkbox) {
+            var row = checkbox.closest('tr');
+            var quantity = row ? row.querySelector('.return-quantity-input') : null;
+            if (!quantity) return;
+            quantity.disabled = !checkbox.checked || checkbox.disabled;
+            if (checkbox.checked && Number(quantity.value) < 1) quantity.value = '1';
+            if (!checkbox.checked) quantity.value = '0';
+        }
+
+        document.querySelectorAll('.return-item-checkbox').forEach(function (checkbox) {
+            checkbox.addEventListener('change', function () { syncReturnQuantity(checkbox); });
+        });
+
         if (statusSelect && statusReasonGroup) {
             var update = function () {
-                statusReasonGroup.style.display = ['Canceled', 'Returned'].includes(statusSelect.value) ? '' : 'none';
+                statusReasonGroup.style.display = ['Canceled', 'Returned', 'Released/Returned'].includes(statusSelect.value) ? '' : 'none';
             };
-            statusSelect.addEventListener('change', update);
+            statusSelect.addEventListener('change', function () {
+                if (statusSelect.value === 'Returned' || statusSelect.value === 'Released/Returned') {
+                    if (returnModal) returnModal.hidden = false;
+                } else {
+                    previousStatus = statusSelect.value;
+                }
+                update();
+            });
             update();
+        }
+
+        if (cancelReturns) cancelReturns.addEventListener('click', function () { closeReturnModal(true); });
+        if (applyReturns) applyReturns.addEventListener('click', function () { closeReturnModal(false); });
+        if (returnModal) {
+            returnModal.addEventListener('click', function (event) {
+                if (event.target === returnModal) closeReturnModal(true);
+            });
         }
     })();
     </script>

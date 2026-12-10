@@ -14,8 +14,8 @@
             
         </div>
         <div class="table-actions" style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-            <a href="{{ route('receivings.export') }}" class="btn btn-secondary">Download Excel</a>
-            <a href="{{ route('receivings.print-list') }}" class="btn btn-secondary" target="_blank">Print</a>
+            <a href="{{ route('receivings.export', request()->query()) }}" class="btn btn-secondary">Download Excel</a>
+            <a href="{{ route('receivings.print-list', request()->query()) }}" class="btn btn-secondary" target="_blank">Print</a>
             @unless ($programUser)
                 <a href="{{ route('receivings.create') }}" class="btn btn-primary">New Receiving</a>
             @endunless
@@ -119,6 +119,7 @@
                               <td data-label="Program" class="col-hide-md">{{ $receiving->stock_keeping_unit ?? '—' }}</td>
                              <td class="mobile-card-actions">
                                  <a href="{{ route('receivings.view', $receiving) }}" class="btn btn-secondary" style="min-height:2rem;padding:0.3rem 0.7rem;font-size:0.8rem;">View</a>
+                                 <a href="{{ route('receivings.edit', $receiving) }}" class="btn btn-primary" style="min-height:2rem;padding:0.3rem 0.7rem;font-size:0.8rem;">Edit</a>
                              </td>
                          </tr>
                      @empty

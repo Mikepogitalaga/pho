@@ -71,7 +71,7 @@ class FacilityCategoryAnalyticsController extends Controller
 
     private function getTopItemsByFacility(string $facilityName, array $dateFilter): array
     {
-        $releasedStatuses = ['Released', 'Released through pass'];
+        $releasedStatuses = ['Released', 'Released through pass', 'Released/Returned'];
 
         $query = ReleaseItem::query()
             ->select(
@@ -116,7 +116,7 @@ class FacilityCategoryAnalyticsController extends Controller
 
     private function getTopItemsByCategoryItems(string $facilityCategory, array $dateFilter): array
     {
-        $releasedStatuses = ['Released', 'Released through pass'];
+        $releasedStatuses = ['Released', 'Released through pass', 'Released/Returned'];
 
         $query = ReleaseItem::query()
             ->select(
@@ -141,7 +141,7 @@ class FacilityCategoryAnalyticsController extends Controller
 
     private function getTopItemsByCategory(string $facilityCategory, array $dateFilter): array
     {
-        $releasedStatuses = ['Released', 'Released through pass'];
+        $releasedStatuses = ['Released', 'Released through pass', 'Released/Returned'];
 
         $query = ReleaseItem::query()
             ->select(
@@ -192,7 +192,7 @@ class FacilityCategoryAnalyticsController extends Controller
         $endDate = $request->input('end_date');
         $dateFilter = $this->buildDateFilter($startDate, $endDate);
 
-        $releasedStatuses = ['Released', 'Released through pass'];
+        $releasedStatuses = ['Released', 'Released through pass', 'Released/Returned'];
 
         $items = ReleaseItem::query()
             ->select(

@@ -15,6 +15,7 @@
         td.left { text-align: left; }
         thead th { font-size: 10px; }
         tbody tr:nth-child(even) { background: #f9f9f9; }
+        .col-sno   { width: 3%; }
         .col-ics    { width: 7%; }
         .col-po     { width: 7%; }
         .col-supp   { width: 10%; }
@@ -37,6 +38,7 @@
     <table>
         <thead>
             <tr>
+                <th class="col-sno">Sl. No.</th>
                 <th class="col-ics">ICS/PTR/RIS</th>
                 <th class="col-po">PO No.</th>
                 <th class="col-supp">Supplier</th>
@@ -58,6 +60,7 @@
                 @foreach($receiving->items as $item)
                     @php $rowCount++; @endphp
                     <tr>
+                        <td>{{ $rowCount }}</td>
                         <td>{{ $receiving->ics_ptr_ris ?? '—' }}</td>
                         <td class="left">{{ $receiving->po_number ?? '—' }}</td>
                         <td class="left">{{ $receiving->supplier?->company_name ?? '—' }}</td>
@@ -75,7 +78,7 @@
                 @endforeach
             @endforeach
             @if($rowCount === 0)
-                <tr><td colspan="13" style="text-align:center;padding:8px;">No receiving records found.</td></tr>
+                <tr><td colspan="14" style="text-align:center;padding:8px;">No receiving records found.</td></tr>
             @endif
         </tbody>
     </table>

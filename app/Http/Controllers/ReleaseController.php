@@ -9,12 +9,17 @@ use App\Models\Facility;
 use App\Models\ReceivingItem;
 use App\Models\Release;
 use App\Models\ReleaseItem;
+use App\Models\ReleaseReturn;
+use App\Models\PasItem;
+use App\Models\AuditLog;
 use App\Exports\ReleaseListExport;
 use App\Traits\GeneratesCodes;
 use App\Traits\ScopesProgramAccess;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Throwable;
 
@@ -25,22 +30,95 @@ class ReleaseController extends Controller
     private function applyStatusTransition(Release $release, string $newStatus, ?string $previousStatus = null): void
     {
         $previousStatus = $previousStatus ?? $release->getRawOriginal('status') ?? $release->status;
+        $wasCanceled = $previousStatus === 'Canceled';
+        $isCanceled = $newStatus === 'Canceled';
 
-        $wasInactive = in_array($previousStatus, ['Canceled', 'Returned'], true);
-        $isInactive  = in_array($newStatus,      ['Canceled', 'Returned'], true);
+        if ($wasCanceled === $isCanceled) {
+            return;
+        }
 
-        if ($isInactive && ! $wasInactive) {
-            // Active → Canceled/Returned: restore stock
-            foreach ($release->items as $releaseItem) {
-                Item::where('id', $releaseItem->item_id)
-                    ->increment('quantity_on_hand', (int) $releaseItem->quantity_released);
+        foreach ($release->items as $releaseItem) {
+            $outstanding = max(0, (int) $releaseItem->quantity_released - $releaseItem->returnedQuantity());
+            if ($outstanding === 0) {
+                continue;
             }
-        } elseif (! $isInactive && $wasInactive) {
-            // Canceled/Returned → Active: deduct stock again
-            foreach ($release->items as $releaseItem) {
-                Item::where('id', $releaseItem->item_id)
-                    ->decrement('quantity_on_hand', (int) $releaseItem->quantity_released);
+
+            $item = Item::whereKey($releaseItem->item_id)->lockForUpdate()->first();
+            if (! $item) {
+                continue;
             }
+
+            if ($isCanceled) {
+                $item->increment('quantity_on_hand', $outstanding);
+            } else {
+                if ((int) $item->quantity_on_hand < $outstanding) {
+                    throw ValidationException::withMessages([
+                        'status' => "Not enough stock to reactivate {$item->name}. Available: {$item->quantity_on_hand}, Required: {$outstanding}.",
+                    ]);
+                }
+
+                $item->decrement('quantity_on_hand', $outstanding);
+            }
+        }
+    }
+
+    private function recordReturnMovement(
+        Release $release,
+        ReleaseItem $releaseItem,
+        int $quantity,
+        string $action,
+        ?string $reason,
+        ?string $operationToken = null
+    ): void {
+        ReleaseReturn::create([
+            'release_id' => $release->id,
+            'release_item_id' => $releaseItem->id,
+            'quantity' => $quantity,
+            'action' => $action,
+            'reason' => $reason,
+            'operation_token' => $operationToken,
+            'user_id' => Auth::id(),
+        ]);
+
+        AuditLog::create([
+            'user_id' => Auth::id(),
+            'user_name' => Auth::user()?->name ?? 'System',
+            'action' => $action,
+            'module' => 'Release',
+            'record_id' => $release->id,
+            'record_label' => $release->release_number,
+            'changes' => [
+                'item' => $releaseItem->item_description,
+                'quantity' => $quantity,
+                'reason' => $reason,
+            ],
+            'ip_address' => request()->ip(),
+        ]);
+    }
+
+    private function reverseReturnMovements(Release $release, ?string $reason): void
+    {
+        foreach ($release->items as $releaseItem) {
+            $returned = (int) $releaseItem->returnTransactions()->sum('quantity');
+            if ($returned <= 0) {
+                continue;
+            }
+
+            $item = Item::whereKey($releaseItem->item_id)->lockForUpdate()->first();
+            if (! $item || (int) $item->quantity_on_hand < $returned) {
+                throw ValidationException::withMessages([
+                    'status' => 'The returned stock has since been used. Reconcile inventory before correcting this return.',
+                ]);
+            }
+
+            $item->decrement('quantity_on_hand', $returned);
+            $this->recordReturnMovement(
+                $release,
+                $releaseItem,
+                -$returned,
+                'return_reversed',
+                $reason ?: 'Return reversed by release status correction.'
+            );
         }
     }
 
@@ -51,31 +129,44 @@ class ReleaseController extends Controller
             return redirect()->back()->with('error', 'Invalid status.');
         }
 
-        $previousStatus = $release->getRawOriginal('status') ?? $release->status;
+        if ($status === 'returned') {
+            return redirect()->route('releases.edit', $release)
+                ->with('error', 'Select the returned items and quantities on the edit page.');
+        }
 
         $newStatus = match ($status) {
             'released-through-pass' => 'Released through pass',
             'released'              => 'Released',
             'canceled'              => 'Canceled',
-            'returned'              => 'Returned',
             default                 => 'Unreleased',
         };
 
-        $release->status = $newStatus;
+        DB::transaction(function () use ($request, $release, $newStatus) {
+            $release = Release::whereKey($release->id)->lockForUpdate()->firstOrFail();
+            $previousStatus = $release->status;
+            $release->load(['items.returnTransactions']);
 
-        if (in_array($newStatus, ['Released', 'Released through pass'], true)) {
-            $release->received_by   = $request->input('received_by', $release->received_by);
-            $release->date_released = $request->input('date_released', $release->date_released);
-            $release->ptr_itr_ris_no = $request->input('ptr_itr_ris_no', $release->ptr_itr_ris_no);
-        }
+            if (in_array($newStatus, ['Released', 'Released through pass'], true) && $previousStatus !== 'Canceled') {
+                $this->reverseReturnMovements($release, $request->input('status_reason'));
+            }
 
-        if (in_array($newStatus, ['Canceled', 'Returned'], true)) {
-            $release->status_reason = $request->input('status_reason', $release->status_reason);
-        }
+            if (in_array($newStatus, ['Released', 'Released through pass'], true)) {
+                $release->received_by = $request->input('received_by', $release->received_by);
+                $release->date_released = $request->input('date_released', $release->date_released);
+                $release->ptr_itr_ris_no = $request->input('ptr_itr_ris_no', $release->ptr_itr_ris_no);
+            }
 
-        DB::transaction(function () use ($release, $newStatus, $previousStatus) {
-            $release->load('items');
+            if ($newStatus === 'Canceled') {
+                $release->status_reason = $request->input('status_reason', $release->status_reason);
+            }
+
+            $release->status = $newStatus;
             $this->applyStatusTransition($release, $newStatus, $previousStatus);
+            if ($previousStatus === 'Canceled' && $release->items->sum(
+                fn (ReleaseItem $line): int => (int) $line->returnTransactions()->sum('quantity')
+            ) > 0) {
+                $release->status = 'Released/Returned';
+            }
             $release->save();
         });
 
@@ -84,7 +175,7 @@ class ReleaseController extends Controller
 
     public function index(Request $request)
     {
-        $query = Release::query()->with('items.item.receivingItems.receiving.supplier')->latest('date_released');
+        $query = Release::query()->with(['items.item.receivingItems.receiving.supplier', 'returnTransactions'])->latest('date_released');
 
         $search = trim((string) $request->input('search', ''));
         if ($search !== '') {
@@ -161,7 +252,7 @@ class ReleaseController extends Controller
                 'released-through-pass' => 'Released through pass',
                 'released' => 'Released',
                 'canceled' => 'Canceled',
-                'returned' => 'Returned',
+                'returned' => 'Released/Returned',
                 'unreleased' => 'Unreleased',
                 default => $status,
             };
@@ -207,7 +298,7 @@ class ReleaseController extends Controller
 
     private function releaseListQuery(Request $request)
     {
-        $query = Release::query()->with('items.item.receivingItems.receiving.supplier')->latest('date_released');
+        $query = Release::query()->with(['items.item.receivingItems.receiving.supplier', 'returnTransactions'])->latest('date_released');
         $search = trim((string) $request->input('search', ''));
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -233,7 +324,7 @@ class ReleaseController extends Controller
         if (($category = strtoupper(trim((string) $request->input('category', '')))) && in_array($category, ['MDL', 'DM', 'OTHER SUPPLIES'], true)) $query->whereHas('items', fn ($q) => $q->where('category', $category));
         $status = $request->input('status');
         if ($status) {
-            $status = match ($status) { 'released-through-pass' => 'Released through pass', 'released' => 'Released', 'canceled' => 'Canceled', 'returned' => 'Returned', 'unreleased' => 'Unreleased', default => $status };
+            $status = match ($status) { 'released-through-pass' => 'Released through pass', 'released' => 'Released', 'canceled' => 'Canceled', 'returned' => 'Released/Returned', 'unreleased' => 'Unreleased', default => $status };
             $query->where('status', $status);
         }
 
@@ -245,7 +336,7 @@ class ReleaseController extends Controller
 
     public function view(Release $release)
     {
-        $release->load(['items.item.receivingItems.receiving']);
+        $release->load(['items.item.receivingItems.receiving', 'items.returnTransactions', 'returnTransactions']);
 
         $this->authorizeProgramRecord($release, 'health_program_coordinator');
 
@@ -256,7 +347,7 @@ class ReleaseController extends Controller
 
     public function print(Release $release)
     {
-        $release->load(['items.item.receivingItems.receiving']);
+        $release->load(['items.item.receivingItems.receiving', 'items.returnTransactions', 'returnTransactions']);
 
         $this->authorizeProgramRecord($release, 'health_program_coordinator');
 
@@ -265,12 +356,19 @@ class ReleaseController extends Controller
 
     public function edit(Release $release)
     {
-        $release->load('items.item.receivingItems.receiving');
-        $items = Item::with('receivingItems')->orderBy('name')->get();
+        $release->load('items.item.receivingItems.receiving', 'items.returnTransactions');
+        $returnTotals = $release->items->mapWithKeys(
+            fn (ReleaseItem $releaseItem): array => [$releaseItem->id => $releaseItem->returnedQuantity()]
+        );
+        $returnToken = (string) old('return_token', Str::uuid());
+        $items = Item::with(['receivingItems', 'releaseItems.release', 'releaseItems.returnTransactions'])
+            ->orderBy('name')
+            ->get();
         $items->each(fn($i) => $i->attachCodeAvailability());
         $facilities = Facility::active()->orderBy('category')->orderBy('name')->get(['name', 'category']);
         $programs = Program::orderBy('name')->get();
         $coordinators = Coordinator::with('programs')->orderBy('full_name')->get();
+        $pasUsage = $this->pasUsageSummary();
 
         $itemLotNumbers = ReceivingItem::select('item_id', 'lot_number')
             ->whereNotNull('lot_number')
@@ -280,7 +378,7 @@ class ReleaseController extends Controller
             ->groupBy('item_id')
             ->map(fn($group) => $group->first()->lot_number);
 
-        return view('releases.edit', compact('release', 'items', 'facilities', 'programs', 'coordinators', 'itemLotNumbers'));
+        return view('releases.edit', compact('release', 'items', 'facilities', 'programs', 'coordinators', 'itemLotNumbers', 'returnTotals', 'returnToken', 'pasUsage'));
     }
 
     public function update(Request $request, Release $release)
@@ -293,7 +391,7 @@ class ReleaseController extends Controller
             'facility_name'              => 'nullable|string|max:255',
             'received_by'                => 'nullable|string|max:255',
             'date_released'              => 'nullable|date',
-            'status'                     => 'required|string|in:Unreleased,Released,Released through pass,Canceled,Returned',
+            'status'                     => 'required|string|in:Unreleased,Released,Released through pass,Released/Returned,Canceled,Returned',
             'status_reason'              => 'nullable|string|max:1000',
             'reason_for_transfer'        => 'nullable|string',
             'reason_for_transfer_others' => 'nullable|string|max:255',
@@ -306,12 +404,25 @@ class ReleaseController extends Controller
             'items.*.unit_cost'          => 'required_with:items|numeric|min:0',
             'items.*.lot_number'         => 'nullable|string|max:255',
             'items.*.expiry_date'        => 'nullable|date',
+            'returns'                    => 'nullable|array',
+            'returns.*.selected'         => 'nullable|boolean',
+            'returns.*.quantity'         => 'nullable|integer|min:0',
+            'return_token'               => 'nullable|uuid',
         ]);
 
-        $previousStatus = $release->getRawOriginal('status') ?? $release->status;
-        $newStatus      = $request->input('status');
+        DB::transaction(function () use ($request, $release) {
+            $release = Release::whereKey($release->id)->lockForUpdate()->firstOrFail();
+            $previousStatus = $release->status;
+            $requestedStatus = $request->input('status');
+            $release->load('items.returnTransactions');
 
-        DB::transaction(function () use ($request, $release, $previousStatus, $newStatus) {
+            if (in_array($requestedStatus, ['Returned', 'Released/Returned'], true)
+                && ! in_array($previousStatus, ['Released', 'Released through pass', 'Released/Returned'], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Only released items can be returned.',
+                ]);
+            }
+
             $facilityName = $request->input('facility_name', $release->facility_name);
             $facilityCategory = $release->facility_category;
             if ($request->has('facility_name') && $facilityName !== $release->facility_name) {
@@ -325,7 +436,7 @@ class ReleaseController extends Controller
             $release->fill($request->only([
                 'pas_number', 'health_program_coordinator', 'ptr_itr_ris_no',
                 'source_docs_ptr_po_no', 'facility_name',
-                'received_by', 'date_released', 'status', 'status_reason', 'notes',
+                'received_by', 'date_released', 'status_reason', 'notes',
             ]));
 
             if ($request->has('reason_for_transfer')) {
@@ -336,7 +447,7 @@ class ReleaseController extends Controller
             $release->facility_category = $facilityCategory;
 
             // Sync release items — delete removed, update changed, add new
-            $existingItems = $release->items()->get()->keyBy('id');
+            $existingItems = $release->items()->with('returnTransactions')->get()->keyBy('id');
             $submittedItems = $request->input('items', []);
             $submittedIds = [];
 
@@ -381,6 +492,20 @@ class ReleaseController extends Controller
 
                     $oldQty = (int) $existingItem->quantity_released;
                     $qtyDiff = $qty - $oldQty;
+                    $oldItemId = $existingItem->item_id;
+                    $returnedQuantity = $existingItem->returnedQuantity();
+                    $hasReturnHistory = $existingItem->returnTransactions->isNotEmpty();
+
+                    if ($qty < $returnedQuantity) {
+                        throw ValidationException::withMessages([
+                            'items' => "Released quantity for {$existingItem->item_description} cannot be less than the quantity already returned.",
+                        ]);
+                    }
+                    if ($hasReturnHistory && (int) $itemId !== (int) $oldItemId) {
+                        throw ValidationException::withMessages([
+                            'items' => 'An item with return history cannot be replaced.',
+                        ]);
+                    }
 
                     $existingItem->update([
                         'item_id'           => $itemId,
@@ -393,16 +518,31 @@ class ReleaseController extends Controller
                         'expiry_date'       => $exp,
                     ]);
 
-                    // Adjust stock for quantity change (only when already active/unreleased — not during status transition)
-                    if ($qtyDiff !== 0) {
-                        $itemIdForStock = $existingItem->item_id;
-                        $stockItem = Item::find($itemIdForStock);
-                        if ($stockItem) {
-                            if ($qtyDiff > 0) {
-                                $stockItem->decrement('quantity_on_hand', $qtyDiff);
-                            } else {
-                                $stockItem->increment('quantity_on_hand', abs($qtyDiff));
+                    if ($previousStatus !== 'Canceled') {
+                        if ((int) $itemId === (int) $oldItemId && $qtyDiff !== 0) {
+                            $stockItem = Item::whereKey($oldItemId)->lockForUpdate()->first();
+                            if ($stockItem) {
+                                if ($qtyDiff > 0) {
+                                    if ((int) $stockItem->quantity_on_hand < $qtyDiff) {
+                                        throw ValidationException::withMessages([
+                                            'items' => "Not enough stock for item {$stockItem->name}.",
+                                        ]);
+                                    }
+                                    $stockItem->decrement('quantity_on_hand', $qtyDiff);
+                                } else {
+                                    $stockItem->increment('quantity_on_hand', abs($qtyDiff));
+                                }
                             }
+                        } elseif ((int) $itemId !== (int) $oldItemId) {
+                            $oldStockItem = Item::whereKey($oldItemId)->lockForUpdate()->first();
+                            $newStockItem = Item::whereKey($itemId)->lockForUpdate()->first();
+                            if (! $newStockItem || (int) $newStockItem->quantity_on_hand < $qty) {
+                                throw ValidationException::withMessages([
+                                    'items' => 'Not enough stock for the replacement item.',
+                                ]);
+                            }
+                            $oldStockItem?->increment('quantity_on_hand', $oldQty);
+                            $newStockItem->decrement('quantity_on_hand', $qty);
                         }
                     }
 
@@ -417,11 +557,6 @@ class ReleaseController extends Controller
                             ]);
                     }
                 } else {
-                    // New release item — check stock
-                    if ($item && $item->quantity_on_hand < $qty) {
-                        throw new \Exception("Not enough stock for item {$item->name}. Available: {$item->quantity_on_hand}, Requested: {$qty}.");
-                    }
-
                     $newItem = ReleaseItem::create([
                         'release_id'        => $release->id,
                         'item_id'           => $itemId,
@@ -436,9 +571,14 @@ class ReleaseController extends Controller
                     ]);
                     $submittedIds[] = $newItem->id;
 
-                    // Deduct stock for new item
-                    if ($item) {
-                        $item->decrement('quantity_on_hand', $qty);
+                    if ($item && $previousStatus !== 'Canceled') {
+                        $stockItem = Item::whereKey($item->id)->lockForUpdate()->firstOrFail();
+                        if ((int) $stockItem->quantity_on_hand < $qty) {
+                            throw ValidationException::withMessages([
+                                'items' => "Not enough stock for item {$item->name}. Available: {$stockItem->quantity_on_hand}, Requested: {$qty}.",
+                            ]);
+                        }
+                        $stockItem->decrement('quantity_on_hand', $qty);
 
                         if ($lot) {
                             \App\Models\ReceivingItem::where('item_id', $item->id)
@@ -456,28 +596,112 @@ class ReleaseController extends Controller
             // Delete removed release items — restore stock
             $removedItems = $existingItems->whereNotIn('id', $submittedIds)->values();
             foreach ($removedItems as $removed) {
-                $stockItem = Item::find($removed->item_id);
-                if ($stockItem) {
-                    $stockItem->increment('quantity_on_hand', (int) $removed->quantity_released);
+                if ($removed->returnTransactions->isNotEmpty()) {
+                    throw ValidationException::withMessages([
+                        'items' => 'An item with return history cannot be removed.',
+                    ]);
+                }
+                if ($previousStatus !== 'Canceled') {
+                    $stockItem = Item::whereKey($removed->item_id)->lockForUpdate()->first();
+                    $stockItem?->increment('quantity_on_hand', (int) $removed->quantity_released);
                 }
                 $removed->delete();
             }
 
-            $release->load('items');
-            $this->applyStatusTransition($release, $newStatus, $previousStatus);
+            $release->load('items.returnTransactions');
+
+            if (in_array($requestedStatus, ['Released', 'Released through pass'], true) && $previousStatus !== 'Canceled') {
+                $this->reverseReturnMovements($release, $request->input('status_reason'));
+            } elseif (in_array($requestedStatus, ['Returned', 'Released/Returned'], true)) {
+                $returnSelections = $request->input('returns', []);
+                $releaseItemsById = $release->items->keyBy(fn (ReleaseItem $line): string => (string) $line->id);
+                $unknownSelections = array_diff(array_map('strval', array_keys($returnSelections)), $releaseItemsById->keys()->all());
+                if ($unknownSelections !== []) {
+                    throw ValidationException::withMessages([
+                        'returns' => 'A selected return item does not belong to this release.',
+                    ]);
+                }
+
+                $duplicateOperation = $request->filled('return_token')
+                    && ReleaseReturn::where('release_id', $release->id)
+                        ->where('operation_token', $request->input('return_token'))
+                        ->exists();
+                $hasSelectedReturns = false;
+                foreach ($returnSelections as $releaseItemId => $selection) {
+                    if (! filter_var($selection['selected'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                        continue;
+                    }
+
+                    $hasSelectedReturns = true;
+                    $quantity = (int) ($selection['quantity'] ?? 0);
+                    if ($quantity < 1) {
+                        throw ValidationException::withMessages([
+                            "returns.{$releaseItemId}.quantity" => 'Enter a return quantity greater than zero.',
+                        ]);
+                    }
+
+                    $releaseItem = $releaseItemsById[(string) $releaseItemId];
+                    if ($duplicateOperation) {
+                        continue;
+                    }
+
+                    $returnedQuantity = (int) $releaseItem->returnTransactions()->sum('quantity');
+                    $remainingQuantity = (int) $releaseItem->quantity_released - $returnedQuantity;
+                    if ($quantity > $remainingQuantity) {
+                        throw ValidationException::withMessages([
+                            "returns.{$releaseItemId}.quantity" => "Return quantity cannot exceed the remaining balance of {$remainingQuantity}.",
+                        ]);
+                    }
+
+                    $stockItem = Item::whereKey($releaseItem->item_id)->lockForUpdate()->firstOrFail();
+                    $stockItem->increment('quantity_on_hand', $quantity);
+                    $this->recordReturnMovement(
+                        $release,
+                        $releaseItem,
+                        $quantity,
+                        'return_processed',
+                        $request->input('status_reason'),
+                        $request->input('return_token')
+                    );
+                }
+
+                if ($hasSelectedReturns && ! $request->filled('return_token')) {
+                    throw ValidationException::withMessages([
+                        'return_token' => 'Refresh the page and retry this return.',
+                    ]);
+                }
+            }
+
+            $release->load('items.returnTransactions');
+            $returnedQuantity = $release->items->sum(fn (ReleaseItem $line): int => $line->returnedQuantity());
+
+            if (in_array($requestedStatus, ['Returned', 'Released/Returned'], true)) {
+                $release->status = $returnedQuantity > 0 ? 'Released/Returned' : (
+                    $previousStatus === 'Released through pass' ? 'Released through pass' : 'Released'
+                );
+            } else {
+                $release->status = $previousStatus === 'Canceled' && $returnedQuantity > 0 && in_array($requestedStatus, ['Released', 'Released through pass'], true)
+                    ? 'Released/Returned'
+                    : $requestedStatus;
+            }
+
+            $this->applyStatusTransition($release, $release->status, $previousStatus);
             $release->save();
-        });
+        }, 3);
 
         return redirect()->route('releases.index')->with('success', 'Release details updated successfully.');
     }
 
     public function create()
     {
-        $items = Item::with('receivingItems')->orderBy('name')->get();
+        $items = Item::with(['receivingItems', 'releaseItems.release', 'releaseItems.returnTransactions'])
+            ->orderBy('name')
+            ->get();
         $items->each(fn($i) => $i->attachCodeAvailability());
         $facilities = Facility::active()->orderBy('category')->orderBy('name')->get(['name', 'category']);
         $programs = Program::orderBy('name')->get();
         $coordinators = Coordinator::with('programs')->orderBy('full_name')->get();
+        $pasUsage = $this->pasUsageSummary();
 
         // Fetch the latest lot_number for each item from receiving_items
         $itemLotNumbers = ReceivingItem::select('item_id', 'lot_number')
@@ -499,7 +723,57 @@ class ReleaseController extends Controller
 
         $ptrNumber = $prefix . $nextSeq;
 
-        return view('releases.create', compact('items', 'ptrNumber', 'year', 'month', 'itemLotNumbers', 'programs', 'coordinators', 'facilities'));
+        return view('releases.create', compact('items', 'ptrNumber', 'year', 'month', 'itemLotNumbers', 'programs', 'coordinators', 'facilities', 'pasUsage'));
+    }
+
+    protected function pasUsageSummary(): array
+    {
+        $rows = PasItem::query()
+            ->whereHas('pas', function ($q) {
+                $q->where(function ($q) {
+                    $q->where('property_allocation_slips.status', '!=', 'Canceled')
+                        ->orWhereNull('property_allocation_slips.status');
+                });
+            })
+            ->leftJoin('items', 'items.id', '=', 'pas_items.item_id')
+            ->leftJoin(
+                DB::raw('(SELECT MIN(id) as id, LOWER(name) as lname FROM items GROUP BY lname) as name_items'),
+                'name_items.lname',
+                '=',
+                DB::raw('LOWER(pas_items.item_description)')
+            )
+            ->selectRaw('pas_items.item_code as item_code, COALESCE(pas_items.item_id, name_items.id) as uid, COALESCE(NULLIF(LOWER(TRIM(pas_items.item_description)), \'\'), LOWER(items.name)) as dkey, SUM(pas_items.quantity) as total')
+            ->groupBy('item_code', 'uid', 'dkey')
+            ->get();
+
+        $byCode = [];
+        $byDescription = [];
+        $byId = [];
+
+        foreach ($rows as $row) {
+            $total = (float) ($row->total ?? 0);
+            if ($total <= 0) {
+                continue;
+            }
+
+            $code = trim((string) ($row->item_code ?? ''));
+            $description = trim((string) ($row->dkey ?? ''));
+            $uid = $row->uid !== null ? (int) $row->uid : 0;
+
+            if ($code !== '') {
+                $byCode[$code] = ($byCode[$code] ?? 0) + $total;
+            }
+
+            if ($description !== '') {
+                $byDescription[$description] = ($byDescription[$description] ?? 0) + $total;
+            }
+
+            if ($uid > 0) {
+                $byId[$uid] = ($byId[$uid] ?? 0) + $total;
+            }
+        }
+
+        return ['by_code' => $byCode, 'by_description' => $byDescription, 'by_id' => $byId];
     }
 
     public function nextPtrNumber(string $type)
@@ -630,4 +904,3 @@ class ReleaseController extends Controller
         }
     }
 }
-

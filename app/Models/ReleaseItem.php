@@ -31,4 +31,18 @@ class ReleaseItem extends Model
     {
         return $this->belongsTo(Item::class);
     }
+
+    public function returnTransactions()
+    {
+        return $this->hasMany(ReleaseReturn::class);
+    }
+
+    public function returnedQuantity(): int
+    {
+        if ($this->relationLoaded('returnTransactions')) {
+            return max(0, (int) $this->returnTransactions->sum('quantity'));
+        }
+
+        return max(0, (int) $this->returnTransactions()->sum('quantity'));
+    }
 }

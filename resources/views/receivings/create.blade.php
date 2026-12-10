@@ -32,6 +32,48 @@
     border-color: rgba(37, 99, 235, 0.45);
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
+.preview-table-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8rem;
+    border: 1px solid var(--border, #cbd5e1);
+    border-radius: 0.4rem;
+    background: var(--surface, #fff);
+    color: var(--text, #1e293b);
+    line-height: 1.35;
+}
+.preview-table-input:focus {
+    border-color: var(--primary, #2563eb);
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+.preview-item-desc {
+    width: 100%;
+    min-height: 36px;
+    height: 36px;
+    padding: 0.35rem 0.5rem;
+    line-height: 1.35;
+    border: 1px solid var(--border, #cbd5e1);
+    border-radius: 0.4rem;
+    background: var(--surface, #fff);
+    color: var(--text, #1e293b);
+    resize: none;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: 0.8rem;
+    transition: height 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.preview-item-desc:focus,
+.preview-item-desc.expanded {
+    white-space: normal !important;
+    overflow-y: auto !important;
+    border-color: rgba(37, 99, 235, 0.45);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
 </style>
 @endpush
 
@@ -114,24 +156,26 @@
                         <ul id="importRowErrorList" style="margin:0 0 0 1.2rem;padding:0;font-size:0.82rem;color:#92400e;"></ul>
                     </div>
 
-                    {{-- Preview Table --}}
+                    {{-- Preview Container --}}
                     <div id="importPreviewContainer" style="display:none;margin-top:1rem;">
-                        {{-- Detected Header Info Card --}}
-                        <div id="importHeaderPreview" style="display:none;margin-bottom:0.75rem;padding:0.75rem 1rem;background:rgba(37,99,235,0.06);border:1px solid rgba(37,99,235,0.2);border-radius:0.5rem;font-size:0.82rem;">
-                            <div style="font-weight:600;color:var(--primary,#2563eb);margin-bottom:0.35rem;">
-                                Detected Receiving / Document Info (will auto-fill the form above):
+                        {{-- Top Action & Summary Bar --}}
+                        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.85rem 1rem;background:var(--surface,#fff);border:1px solid var(--border,#cbd5e1);border-radius:0.6rem;margin-bottom:1rem;box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+                            <div>
+                                <div id="importSummaryTitle" style="font-size:0.95rem;font-weight:700;color:var(--text,#1e293b);display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                                    Bulk Import Preview
+                                </div>
+                                <div id="importPreviewCount" style="font-size:0.82rem;color:var(--text-muted,#64748b);margin-top:0.25rem;"></div>
                             </div>
-                            <div id="importHeaderDetails" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:0.4rem;color:var(--text,#1e293b);">
-                            </div>
-                        </div>
-
-                        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.6rem;margin-bottom:0.6rem;">
-                            <div id="importPreviewCount" style="font-size:0.85rem;font-weight:600;"></div>
-                            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-                                <button type="button" id="importConfirmBtn" class="btn btn-primary"
-                                    style="display:flex;align-items:center;gap:0.4rem;">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                                    Fill Form with These Items
+                            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+                                <button type="button" id="importAllReceivingsBtn" class="btn btn-primary"
+                                    style="display:flex;align-items:center;gap:0.45rem;font-weight:600;box-shadow:0 2px 4px rgba(37,99,235,0.25);">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                    <span id="importAllBtnText">Import All Receivings Directly</span>
+                                </button>
+                                <button type="button" id="importConfirmBtn" class="btn btn-secondary"
+                                    style="display:none;align-items:center;gap:0.4rem;">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                    Fill Form with 1st Receiving
                                 </button>
                                 <button type="button" id="importCancelBtn" class="btn btn-secondary">
                                     Clear
@@ -139,27 +183,8 @@
                             </div>
                         </div>
 
-                        <div style="overflow-x:auto;border-radius:0.5rem;border:1px solid var(--border,#e2e8f0);">
-                            <table style="width:100%;border-collapse:collapse;font-size:0.82rem;min-width:860px;">
-                                <thead>
-                                    <tr style="background:var(--surface-raised,#f1f5f9);text-align:left;">
-                                        <th style="padding:0.55rem 0.75rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;">#</th>
-                                        <th style="padding:0.55rem 0.75rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;">Description</th>
-                                        <th style="padding:0.55rem 0.75rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;">Code</th>
-                                        <th style="padding:0.55rem 0.75rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;">Cat.</th>
-                                        <th style="padding:0.55rem 0.75rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;">UOM</th>
-                                        <th style="padding:0.55rem 0.75rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;">Lot / Batch</th>
-                                        <th style="padding:0.55rem 0.75rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;">Expiry</th>
-                                        <th style="padding:0.55rem 0.75rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;">Qty</th>
-                                        <th style="padding:0.55rem 0.75rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;">Cost</th>
-                                        <th style="padding:0.55rem 0.75rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;">Location</th>
-                                        <th style="padding:0.55rem 0.75rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;">Reorder</th>
-                                        <th style="padding:0.55rem 0.75rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;">Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="importPreviewBody"></tbody>
-                            </table>
-                        </div>
+                        {{-- Multi-Receiving Groups Container --}}
+                        <div id="importGroupsContainer" style="display:flex;flex-direction:column;gap:1.25rem;"></div>
                     </div>
                 </div>
             </div>
@@ -1085,15 +1110,35 @@
         var rowErrSummary      = document.getElementById('importRowErrorSummary');
         var rowErrList         = document.getElementById('importRowErrorList');
         var previewContainer   = document.getElementById('importPreviewContainer');
-        var previewBody        = document.getElementById('importPreviewBody');
-        var previewCount       = document.getElementById('importPreviewCount');
+        var groupsContainer    = document.getElementById('importGroupsContainer');
+        var summaryTitleEl     = document.getElementById('importSummaryTitle');
+        var previewCountEl     = document.getElementById('importPreviewCount');
+        var importAllBtn       = document.getElementById('importAllReceivingsBtn');
+        var importAllBtnText   = document.getElementById('importAllBtnText');
         var confirmBtn         = document.getElementById('importConfirmBtn');
         var cancelBtn          = document.getElementById('importCancelBtn');
         var selectedFileNameEl = document.getElementById('selectedFileName');
 
-        var importedRows       = [];   // rows returned by the server
-        var importedHeaderData = null; // detected PO, supplier, date, program etc.
+        var importedGroups     = [];   // array of grouped receiving objects
+        var importedRows       = [];   // flat rows array
+        var importedHeaderData = null; // first detected PO, supplier, date, program etc.
         var importUrl          = '{{ route("receivings.import-preview") }}';
+        var bulkStoreUrl       = '{{ route("receivings.import-store") }}';
+        var availableSuppliers = @json($suppliers->map(fn($s) => ['id' => $s->id, 'name' => $s->company_name]));
+        var programsData       = Array.from(document.querySelectorAll('#program-options option')).map(function (opt) {
+            return {
+                name: opt.value,
+                nameLower: opt.value.toLowerCase(),
+                description: (opt.dataset.description || '').trim(),
+            };
+        });
+        var coordinatorsData   = Array.from(document.querySelectorAll('#coordinator-options option')).map(function (opt) {
+            return {
+                name: opt.value,
+                nameLower: opt.value.toLowerCase(),
+                assignedPrograms: opt.dataset.programs || '',
+            };
+        });
 
         // ── Toggle open/close ────────────────────────────────────────
         toggleBtn.addEventListener('click', function () {
@@ -1125,6 +1170,7 @@
 
         // ── Reset panel state ────────────────────────────────────────
         function resetState() {
+            importedGroups                 = [];
             importedRows                   = [];
             importedHeaderData             = null;
             loadingEl.style.display        = 'none';
@@ -1133,16 +1179,19 @@
             rowErrSummary.style.display    = 'none';
             rowErrList.innerHTML           = '';
             previewContainer.style.display = 'none';
-            previewBody.innerHTML          = '';
-            previewCount.innerHTML         = '';
-            var headerBox = document.getElementById('importHeaderPreview');
-            if (headerBox) headerBox.style.display = 'none';
+            groupsContainer.innerHTML      = '';
+            previewCountEl.innerHTML       = '';
+            if (importAllBtn) importAllBtn.disabled = false;
+            if (confirmBtn)   confirmBtn.disabled   = false;
         }
 
         // ── Handle a picked/dropped file ─────────────────────────────
         function handleFile(file) {
             resetState();
             selectedFileNameEl.textContent = file.name;
+            loadingEl.innerHTML =
+                '<div style="display:inline-block;width:20px;height:20px;border:3px solid var(--border,#e2e8f0);border-top-color:var(--primary,#2563eb);border-radius:50%;animation:spin 0.7s linear infinite;vertical-align:middle;margin-right:0.5rem;"></div>' +
+                'Parsing file and grouping receivings, please wait…';
             loadingEl.style.display = 'block';
 
             var fd = new FormData();
@@ -1173,195 +1222,612 @@
                                 return '<li>' + escHtml(d) + '</li>';
                             }).join('') + '</ul>';
                     }
-                    globalErr.innerHTML         = '<strong>Import Error:</strong> ' + msg;
-                    globalErr.style.display     = 'block';
+                    globalErr.innerHTML     = '<strong>Import Error:</strong> ' + msg;
+                    globalErr.style.display = 'block';
                     return;
                 }
 
-                importedRows       = result.data.rows || [];
-                importedHeaderData = result.data.headerData || null;
-                renderPreview(importedRows, result.data.rowErrors || [], importedHeaderData);
+                renderPreview(result.data);
             })
             .catch(function (err) {
-                loadingEl.style.display  = 'none';
-                globalErr.textContent    = 'Network error: ' + err.message;
-                globalErr.style.display  = 'block';
+                loadingEl.style.display = 'none';
+                globalErr.textContent   = 'Network error: ' + err.message;
+                globalErr.style.display = 'block';
             });
         }
 
-        // ── Render the preview table ─────────────────────────────────
-        function renderPreview(rows, rowErrors, headerData) {
-            // Display detected document / header details if any
-            var headerBox     = document.getElementById('importHeaderPreview');
-            var headerDetails = document.getElementById('importHeaderDetails');
-            if (headerBox && headerDetails) {
-                var labels = {
-                    po_number:           'PO / Source Doc No.',
-                    supplier_dealer:     'Supplier / Dealer',
-                    ics_ptr_ris:         'ICS / PTR / RIS',
-                    document_date:       'Date (PTR/RIS/ICS)',
-                    date_received:       'Date Received',
-                    stock_keeping_unit:  'Program (SKU)',
-                    program_coordinator: 'Program Coordinator',
-                };
-                var items = [];
-                if (headerData) {
-                    for (var k in labels) {
-                        if (headerData[k]) {
-                            items.push(
-                                '<div><span style="color:var(--text-muted,#64748b);font-weight:500;">' +
-                                labels[k] + ':</span> <strong style="color:var(--text,#1e293b);">' +
-                                escHtml(headerData[k]) + '</strong></div>'
-                            );
-                        }
-                    }
-                }
-                if (items.length > 0) {
-                    headerDetails.innerHTML = items.join('');
-                    headerBox.style.display = 'block';
-                } else {
-                    headerBox.style.display = 'none';
-                }
+        // ── Render the preview table and groups ──────────────────────
+        function renderPreview(data) {
+            importedGroups     = data.groups || [];
+            importedRows       = data.rows || [];
+            importedHeaderData = data.headerData || null;
+
+            var rowErrors   = data.rowErrors || [];
+            var totalGroups = importedGroups.length;
+            var totalItems  = data.total_items || importedRows.length;
+            var totalErrors = data.total_errors || rowErrors.length;
+            var validItems  = Math.max(0, totalItems - totalErrors);
+
+            // Summary Title
+            var groupBadgeColor = totalGroups > 1 ? 'background:var(--primary,#2563eb)' : 'background:#059669';
+            summaryTitleEl.innerHTML =
+                '<span style="' + groupBadgeColor + ';color:#fff;padding:0.2rem 0.65rem;border-radius:9999px;font-size:0.8rem;font-weight:700;">' +
+                totalGroups + ' Receiving' + (totalGroups > 1 ? 's' : '') + ' Detected</span> ' +
+                '<span style="font-size:0.9rem;font-weight:600;color:var(--text,#1e293b);">' +
+                (totalGroups > 1 ? 'editable preview per Purchase Order, ICS/PTR/RIS & Program' : 'editable preview') +
+                '</span>';
+
+            previewCountEl.innerHTML =
+                '<span style="color:var(--success,#16a34a);font-weight:600;">✓ ' + validItems + ' valid item' + (validItems === 1 ? '' : 's') + '</span>' +
+                (totalErrors > 0
+                    ? ' &nbsp;|&nbsp; <span style="color:var(--danger,#dc2626);font-weight:600;">⚠ ' + totalErrors + ' with warnings</span>'
+                    : '') +
+                ' &nbsp;|&nbsp; Total: <strong>' + totalItems + ' item' + (totalItems === 1 ? '' : 's') + '</strong> across <strong>' + totalGroups + ' receiving' + (totalGroups === 1 ? '' : 's') + '</strong>. All fields are editable for double checking.';
+
+            importAllBtnText.textContent = 'Import All (' + totalGroups + ' Receiving' + (totalGroups > 1 ? 's' : '') + ', ' + totalItems + ' Items)';
+
+            if (totalGroups === 1) {
+                confirmBtn.style.display = 'inline-flex';
+                confirmBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Fill Form with This Receiving';
+            } else {
+                confirmBtn.style.display = 'inline-flex';
+                confirmBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Fill Form with 1st Receiving';
             }
 
-            // Build a map: spreadsheet data row index (0-based) → error messages
-            // Server returns rowErrors[i].row = spreadsheet row number (header=1, first data row=2)
-            var errorsByIndex = {};
-            rowErrors.forEach(function (re) {
-                var idx = re.row - 2;   // convert to 0-based rows array index
-                if (idx >= 0) errorsByIndex[idx] = re.errors;
-            });
+            // Render each group card
+            groupsContainer.innerHTML = '';
+            importedGroups.forEach(function (group, gIdx) {
+                var card = document.createElement('div');
+                card.className = 'receiving-group-card';
+                card.dataset.groupIndex = gIdx;
+                card.style.cssText = 'border:1px solid var(--border,#cbd5e1);border-radius:0.65rem;background:var(--surface,#fff);overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.04);';
 
-            previewBody.innerHTML = '';
-            rows.forEach(function (row, i) {
-                var hasErr = !!errorsByIndex[i];
-                var tr = document.createElement('tr');
-                tr.style.cssText = hasErr
-                    ? 'background:rgba(220,38,38,0.06);border-left:3px solid var(--danger,#dc2626);'
-                    : (i % 2 === 0 ? '' : 'background:var(--surface-raised,#f8fafc);');
+                // Top Bar
+                var headerHtml =
+                    '<div style="background:var(--surface-raised,#f8fafc);padding:0.75rem 1rem;border-bottom:1px solid var(--border,#e2e8f0);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.6rem;">' +
+                        '<div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;">' +
+                            '<span class="group-num-badge" style="background:var(--primary,#2563eb);color:#fff;padding:0.2rem 0.55rem;border-radius:9999px;font-size:0.76rem;font-weight:700;">Receiving #' + (gIdx + 1) + '</span>' +
+                            '<span class="group-item-count-badge" style="background:rgba(37,99,235,0.08);color:var(--primary,#2563eb);font-size:0.75rem;font-weight:600;padding:0.15rem 0.5rem;border-radius:9999px;">' +
+                                group.items.length + ' item' + (group.items.length === 1 ? '' : 's') +
+                            '</span>' +
+                        '</div>' +
+                        '<div style="display:flex;gap:0.4rem;align-items:center;">' +
+                            '<button type="button" class="btn btn-secondary fill-group-btn" ' +
+                                'style="font-size:0.78rem;padding:0.35rem 0.65rem;display:flex;align-items:center;gap:0.3rem;">' +
+                                '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>' +
+                                'Fill Form with this Receiving' +
+                            '</button>' +
+                        '</div>' +
+                    '</div>';
 
-                var tdBase = 'padding:0.5rem 0.75rem;border-bottom:1px solid var(--border,#f0f0f0);vertical-align:top;';
-                var cells = [
-                    escHtml(String(i + 1)),
-                    escHtml(String(row.item_description   ?? '')),
-                    escHtml(String(row.item_code          ?? '')),
-                    escHtml(String(row.category           ?? '')),
-                    escHtml(String(row.uom                ?? '')),
-                    escHtml(String(row.lot_number         ?? '')),
-                    escHtml(String(row.expiry_date        ?? '')),
-                    escHtml(String(row.quantity_received  ?? '')),
-                    escHtml(String(row.unit_cost          ?? '')),
-                    escHtml(String(row.location           ?? '')),
-                    escHtml(String(row.reorder_level      ?? '')),
-                ];
+                // Supplier dropdown options
+                var supplierOptions = '<option value="">— Select Supplier —</option>';
+                var foundSup = false;
+                availableSuppliers.forEach(function (sup) {
+                    var selected = (group.supplier_id && String(group.supplier_id) === String(sup.id)) ? 'selected' : '';
+                    if (selected) foundSup = true;
+                    supplierOptions += '<option value="' + sup.id + '" ' + selected + '>' + escHtml(sup.name) + '</option>';
+                });
 
-                tr.innerHTML = cells.map(function (c, ci) {
-                    return '<td style="' + tdBase + (ci === 1 ? 'max-width:220px;word-break:break-word;' : '') + '">' + c + '</td>';
-                }).join('');
-
-                // Status cell (last) — rendered as HTML, not escaped
-                var statusTd = document.createElement('td');
-                statusTd.style.cssText = tdBase;
-                if (hasErr) {
-                    statusTd.innerHTML =
-                        '<span style="color:var(--danger,#dc2626);font-weight:600;font-size:0.78rem;" title="' +
-                        escHtml((errorsByIndex[i] || []).join('; ')) +
-                        '">⚠ Error</span>';
-                } else {
-                    statusTd.innerHTML =
-                        '<span style="color:var(--success,#16a34a);font-size:0.78rem;">✓ OK</span>';
+                var isCustom = false;
+                var customName = '';
+                if (!foundSup && group.supplier_dealer) {
+                    isCustom = true;
+                    customName = group.supplier_dealer;
+                    supplierOptions = '<option value="__custom__" selected>+ Custom: "' + escHtml(customName) + '"</option>' + supplierOptions;
                 }
-                tr.appendChild(statusTd);
-                previewBody.appendChild(tr);
+
+                // Header Fields Grid (All 8 header fields)
+                var metaHtml =
+                    '<div style="background:var(--surface,#fff);padding:0.85rem 1rem;border-bottom:1px solid var(--border,#e2e8f0);display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:0.75rem;">' +
+                        '<div>' +
+                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Purchase Order / Source Document No.</label>' +
+                            '<input type="text" class="preview-table-input group-po-input" value="' + escHtml(group.po_number || '') + '" placeholder="PO / Source Doc No.">' +
+                        '</div>' +
+                        '<div>' +
+                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Supplier / Dealer</label>' +
+                            '<select class="preview-table-input group-supplier-select">' +
+                                supplierOptions +
+                            '</select>' +
+                            '<input type="text" class="preview-table-input group-supplier-custom" placeholder="New Supplier Name" value="' + escHtml(customName) + '" style="margin-top:0.35rem;display:' + (isCustom ? 'block' : 'none') + ';">' +
+                        '</div>' +
+                        '<div>' +
+                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">ICS / PTR / RIS</label>' +
+                            '<input type="text" class="preview-table-input group-ics-input" value="' + escHtml(group.ics_ptr_ris || '') + '" placeholder="ICS / PTR / RIS">' +
+                        '</div>' +
+                        '<div>' +
+                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Date (PTR/RIS/ICS)</label>' +
+                            '<input type="date" class="preview-table-input group-document-date" value="' + escHtml(cleanDateOrBlank(group.document_date)) + '">' +
+                        '</div>' +
+                        '<div>' +
+                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Date Received</label>' +
+                            '<input type="date" class="preview-table-input group-date-received" value="' + escHtml(cleanDateOrBlank(group.date_received) || '{{ now()->toDateString() }}') + '">' +
+                        '</div>' +
+                        '<div>' +
+                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Received By</label>' +
+                            '<input type="text" class="preview-table-input group-received-by" value="' + escHtml(group.received_by || '') + '" placeholder="Received By">' +
+                        '</div>' +
+                        '<div>' +
+                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Stock Keeping Unit (Program)</label>' +
+                            '<div style="position:relative;">' +
+                                '<input type="text" class="preview-table-input group-program-input" autocomplete="off" value="' + escHtml(group.stock_keeping_unit || '') + '" placeholder="Search / select program...">' +
+                                '<div class="preview-program-dd" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:1100;background:var(--surface,#fff);border:1px solid var(--border,#ddd);border-radius:0.4rem;max-height:180px;overflow-y:auto;box-shadow:0 4px 10px rgba(0,0,0,.12);margin-top:2px;"></div>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div>' +
+                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Program Coordinator</label>' +
+                            '<div style="position:relative;">' +
+                                '<input type="text" class="preview-table-input group-coordinator" autocomplete="off" value="' + escHtml(group.program_coordinator || '') + '" placeholder="Search / select coordinator...">' +
+                                '<div class="preview-coordinator-dd" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:1100;background:var(--surface,#fff);border:1px solid var(--border,#ddd);border-radius:0.4rem;max-height:180px;overflow-y:auto;box-shadow:0 4px 10px rgba(0,0,0,.12);margin-top:2px;"></div>' +
+                            '</div>' +
+                        '</div>' +
+                    '</div>';
+
+                // Items Table Header and Container
+                var tableHeaderHtml =
+                    '<div style="padding:0.6rem 1rem;background:var(--surface-raised,#f8fafc);border-bottom:1px solid var(--border,#e2e8f0);display:flex;justify-content:space-between;align-items:center;">' +
+                        '<strong style="font-size:0.85rem;color:var(--text,#1e293b);">Received Items *</strong>' +
+                        '<span style="font-size:0.75rem;color:var(--text-muted,#64748b);">All item fields are editable directly in the table below</span>' +
+                    '</div>' +
+                    '<div style="overflow-x:auto;">' +
+                        '<table class="preview-items-table" style="width:100%;border-collapse:collapse;font-size:0.8rem;min-width:1150px;">' +
+                            '<thead>' +
+                                '<tr style="background:var(--surface-raised,#f1f5f9);text-align:left;color:var(--text-muted,#475569);">' +
+                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:35px;text-align:center;">#</th>' +
+                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:140px;">Product Code</th>' +
+                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;min-width:220px;">Item Description</th>' +
+                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:110px;">Category</th>' +
+                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:90px;">UOM</th>' +
+                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:125px;">Lot / Batch / Model</th>' +
+                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:130px;">Expiry Date / Useful Life</th>' +
+                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:80px;">Qty Rec.</th>' +
+                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:95px;">Unit Cost</th>' +
+                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:110px;">Location</th>' +
+                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:85px;">Reorder Lvl</th>' +
+                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:40px;text-align:center;">Action</th>' +
+                                '</tr>' +
+                            '</thead>' +
+                            '<tbody class="preview-items-tbody"></tbody>' +
+                        '</table>' +
+                    '</div>' +
+                    '<div style="background:var(--surface,#fff);padding:0.6rem 1rem;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border,#f1f5f9);">' +
+                        '<button type="button" class="btn btn-secondary add-row-to-group-btn" style="font-size:0.78rem;padding:0.3rem 0.65rem;display:flex;align-items:center;gap:0.35rem;">' +
+                            '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>' +
+                            'Add Item Row' +
+                        '</button>' +
+                        '<button type="button" class="btn btn-link remove-group-btn" style="font-size:0.76rem;color:var(--danger,#dc2626);padding:0;text-decoration:none;">' +
+                            'Remove this Receiving' +
+                        '</button>' +
+                    '</div>';
+
+                card.innerHTML = headerHtml + metaHtml + tableHeaderHtml;
+                var tbody = card.querySelector('.preview-items-tbody');
+
+                // Populate item rows
+                group.items.forEach(function (item, itIdx) {
+                    var tr = createPreviewItemRow(item, itIdx);
+                    tbody.appendChild(tr);
+                });
+
+                // Bind supplier select toggling custom input
+                var supSelect = card.querySelector('.group-supplier-select');
+                var supCustom = card.querySelector('.group-supplier-custom');
+                if (supSelect && supCustom) {
+                    supSelect.addEventListener('change', function () {
+                        if (this.value === '__custom__') {
+                            supCustom.style.display = 'block';
+                            supCustom.focus();
+                        } else {
+                            supCustom.style.display = 'none';
+                        }
+                    });
+                }
+
+                // ── Program autocomplete ────────────────────────────────────
+                var progInput = card.querySelector('.group-program-input');
+                var progDd    = card.querySelector('.preview-program-dd');
+                var coordInput = card.querySelector('.group-coordinator');
+                var coordDd    = card.querySelector('.preview-coordinator-dd');
+
+                if (progInput && progDd) {
+                    bindPreviewAutocomplete(progInput, programsData, progDd, function(item) {
+                        // Auto-fill coordinator when program is selected
+                        if (coordInput) {
+                            var matchedCoord = coordinatorsData.find(function(c) {
+                                return c.assignedPrograms.toLowerCase().indexOf(item.nameLower) !== -1;
+                            });
+                            if (matchedCoord && (!coordInput.value.trim() ||
+                                coordinatorsData.some(function(c) { return c.nameLower === coordInput.value.trim().toLowerCase(); }))) {
+                                coordInput.value = matchedCoord.name;
+                            }
+                        }
+                    });
+                }
+
+                if (coordInput && coordDd) {
+                    bindPreviewAutocomplete(coordInput, coordinatorsData, coordDd, function(item) {
+                        // Auto-fill program when coordinator is selected
+                        if (progInput && item.assignedPrograms) {
+                            var progs = item.assignedPrograms.split(', ');
+                            if (progs.length > 0 && (!progInput.value.trim() ||
+                                programsData.some(function(p) { return p.nameLower === progInput.value.trim().toLowerCase(); }))) {
+                                progInput.value = progs[0];
+                            }
+                        }
+                    });
+                }
+
+                // Bind "Fill Form with this Receiving"
+                var fillBtn = card.querySelector('.fill-group-btn');
+                if (fillBtn) {
+                    fillBtn.addEventListener('click', function () {
+                        fillFormWithGroupCard(card);
+                    });
+                }
+
+                // Bind "Add Item Row"
+                var addRowBtn = card.querySelector('.add-row-to-group-btn');
+                if (addRowBtn) {
+                    addRowBtn.addEventListener('click', function () {
+                        var currentRows = tbody.querySelectorAll('.preview-item-row');
+                        var newRow = createPreviewItemRow({ quantity_received: 1, reorder_level: 0, category: 'DM' }, currentRows.length);
+                        tbody.appendChild(newRow);
+                        updateSummaryCounts();
+                        var newDesc = newRow.querySelector('.preview-item-desc');
+                        if (newDesc) newDesc.focus();
+                    });
+                }
+
+                // Bind "Remove this Receiving"
+                var removeGrpBtn = card.querySelector('.remove-group-btn');
+                if (removeGrpBtn) {
+                    removeGrpBtn.addEventListener('click', function () {
+                        if (confirm('Remove this receiving from the bulk import?')) {
+                            card.remove();
+                            updateSummaryCounts();
+                        }
+                    });
+                }
+
+                groupsContainer.appendChild(card);
             });
 
-            // Row count label
-            var errCount = rowErrors.length;
-            var okCount  = rows.length - errCount;
-            previewCount.innerHTML =
-                '<span style="color:var(--success,#16a34a);">✓ ' + okCount + ' valid</span>' +
-                (errCount
-                    ? ' &nbsp;<span style="color:var(--danger,#dc2626);">⚠ ' + errCount + ' with errors</span>'
-                    : '') +
-                ' &nbsp;(total: ' + rows.length + ' rows)';
             previewContainer.style.display = 'block';
 
             // Row-error summary list
-            if (errCount > 0) {
+            if (totalErrors > 0) {
                 rowErrList.innerHTML = '';
                 rowErrors.forEach(function (re) {
-                    var li        = document.createElement('li');
-                    li.innerHTML  = '<strong>Row ' + re.row + ':</strong> ' +
-                        re.errors.map(escHtml).join('; ');
+                    var li = document.createElement('li');
+                    li.innerHTML = '<strong>Row ' + re.row + ':</strong> ' + re.errors.map(escHtml).join('; ');
                     rowErrList.appendChild(li);
                 });
                 rowErrSummary.style.display = 'block';
             }
         }
 
-        // ── "Fill Form with These Items" button ──────────────────────
-        confirmBtn.addEventListener('click', function () {
-            if (!importedRows.length) return;
+        // ── Helper to create an editable preview item row ─────────────
+        function createPreviewItemRow(itemData, itIdx) {
+            var tr = document.createElement('tr');
+            tr.className = 'preview-item-row';
+            tr.style.cssText = 'border-bottom:1px solid var(--border,#f1f5f9);vertical-align:middle;';
 
-            var hasErrors = (rowErrSummary.style.display !== 'none');
-            if (hasErrors) {
-                if (!confirm(
-                    'Some rows have validation warnings. They will still be added to the form — ' +
-                    'you can correct them manually before saving. Proceed?'
-                )) return;
+            var item = itemData || {};
+            var itemHasErr = item.errors && item.errors.length > 0;
+            if (itemHasErr) {
+                tr.style.background = 'rgba(220,38,38,0.06)';
+                tr.style.borderLeft = '3px solid var(--danger,#dc2626)';
             }
 
-            // Auto-fill primary receiving header fields if present in imported file
-            if (importedHeaderData) {
-                var setVal = function(name, val) {
-                    if (!val) return;
-                    var inp = document.querySelector('#receivingForm [name="' + name + '"]');
-                    if (inp) {
-                        inp.value = val;
-                        inp.dispatchEvent(new Event('input', { bubbles: true }));
-                    }
-                };
-                setVal('po_number',           importedHeaderData.po_number);
-                setVal('ics_ptr_ris',         importedHeaderData.ics_ptr_ris);
-                setVal('document_date',       importedHeaderData.document_date);
-                setVal('date_received',       importedHeaderData.date_received);
-                setVal('stock_keeping_unit',  importedHeaderData.stock_keeping_unit);
-                setVal('program_coordinator', importedHeaderData.program_coordinator);
+            var tdBase = 'padding:0.4rem 0.5rem;vertical-align:middle;';
+            var cat = item.category || 'DM';
 
-                // Auto-select matching supplier if available
-                if (importedHeaderData.supplier_dealer) {
-                    var supSelect = document.querySelector('#receivingForm select[name="supplier_id"]');
-                    if (supSelect) {
-                        var needle = importedHeaderData.supplier_dealer.toLowerCase().trim();
-                        for (var s = 0; s < supSelect.options.length; s++) {
-                            var opt = supSelect.options[s];
-                            var optText = opt.text.toLowerCase().trim();
-                            if (opt.value && (optText === needle || (needle.length > 2 && optText.includes(needle)) || (optText.length > 2 && needle.includes(optText)))) {
-                                supSelect.value = opt.value;
-                                supSelect.dispatchEvent(new Event('change', { bubbles: true }));
-                                break;
-                            }
+            tr.innerHTML =
+                '<td class="preview-row-num" style="' + tdBase + 'color:var(--text-muted,#64748b);font-weight:600;font-size:0.78rem;text-align:center;">' + (itIdx + 1) + '</td>' +
+                '<td style="' + tdBase + 'min-width:130px;">' +
+                    '<input type="text" class="preview-table-input preview-item-code" placeholder="[Auto]" value="' + escHtml(item.item_code || '') + '" style="font-family:monospace;font-size:0.78rem;">' +
+                '</td>' +
+                '<td style="' + tdBase + 'min-width:220px;">' +
+                    '<textarea class="preview-item-desc" rows="1" placeholder="Enter description..." required>' + escHtml(item.item_description || '') + '</textarea>' +
+                '</td>' +
+                '<td style="' + tdBase + 'width:110px;">' +
+                    '<select class="preview-table-input preview-item-cat">' +
+                        '<option value="DM"' + (cat === 'DM' ? ' selected' : '') + '>DM</option>' +
+                        '<option value="MDL"' + (cat === 'MDL' ? ' selected' : '') + '>MDL</option>' +
+                        '<option value="Other supplies"' + (cat === 'Other supplies' ? ' selected' : '') + '>Other supplies</option>' +
+                    '</select>' +
+                '</td>' +
+                '<td style="' + tdBase + 'width:90px;">' +
+                    '<input type="text" class="preview-table-input preview-item-uom" list="uom-options-receiving" placeholder="UOM" value="' + escHtml(item.uom || '') + '">' +
+                '</td>' +
+                '<td style="' + tdBase + 'min-width:120px;">' +
+                    '<input type="text" class="preview-table-input preview-item-lot" placeholder="Lot / Batch" value="' + escHtml(item.lot_number || '') + '">' +
+                '</td>' +
+                '<td style="' + tdBase + 'width:130px;">' +
+                    '<input type="date" class="preview-table-input preview-item-expiry" value="' + escHtml(cleanDateOrBlank(item.expiry_date)) + '">' +
+                '</td>' +
+                '<td style="' + tdBase + 'width:80px;">' +
+                    '<input type="number" min="1" class="preview-table-input preview-item-qty" required value="' + escHtml(item.quantity_received || 1) + '" style="font-weight:600;">' +
+                '</td>' +
+                '<td style="' + tdBase + 'width:95px;">' +
+                    '<input type="number" step="0.01" class="preview-table-input preview-item-cost" placeholder="0.00" value="' + (item.unit_cost !== null && item.unit_cost !== undefined ? escHtml(item.unit_cost) : '') + '">' +
+                '</td>' +
+                '<td style="' + tdBase + 'min-width:110px;">' +
+                    '<input type="text" class="preview-table-input preview-item-location" placeholder="Location" value="' + escHtml(item.location || '') + '">' +
+                '</td>' +
+                '<td style="' + tdBase + 'width:85px;">' +
+                    '<input type="number" min="0" class="preview-table-input preview-item-reorder" placeholder="0" value="' + escHtml(item.reorder_level !== undefined ? item.reorder_level : 0) + '">' +
+                '</td>' +
+                '<td style="' + tdBase + 'width:40px;text-align:center;">' +
+                    '<button type="button" class="btn btn-sm remove-preview-row-btn" style="padding:0.25rem 0.5rem;font-size:0.75rem;background:rgba(220,38,38,0.1);color:var(--danger,#dc2626);border:1px solid rgba(220,38,38,0.25);border-radius:0.35rem;cursor:pointer;" title="Remove this item row">✕</button>' +
+                '</td>';
+
+            // Auto-expand description on focus / click / input
+            var descEl = tr.querySelector('.preview-item-desc');
+            if (descEl) {
+                function autoExp() {
+                    descEl.classList.add('expanded');
+                    descEl.style.whiteSpace = 'normal';
+                    descEl.style.height = 'auto';
+                    var scrollH = descEl.scrollHeight;
+                    descEl.style.height = Math.max(36, Math.min(scrollH + 4, 180)) + 'px';
+                    descEl.title = descEl.value || '';
+                }
+                function collExp() {
+                    descEl.classList.remove('expanded');
+                    descEl.style.whiteSpace = 'nowrap';
+                    descEl.style.height = '36px';
+                    descEl.title = descEl.value || '';
+                    descEl.scrollTop = 0;
+                }
+                descEl.addEventListener('focus', autoExp);
+                descEl.addEventListener('click', autoExp);
+                descEl.addEventListener('input', autoExp);
+                descEl.addEventListener('blur', collExp);
+                descEl.addEventListener('keydown', function(e) {
+                    if (e.key === 'Enter') e.preventDefault();
+                });
+                if (descEl.value) descEl.title = descEl.value;
+            }
+
+            // Remove item row listener
+            var removeBtn = tr.querySelector('.remove-preview-row-btn');
+            if (removeBtn) {
+                removeBtn.addEventListener('click', function () {
+                    var currentTbody = tr.closest('tbody');
+                    tr.remove();
+                    if (currentTbody) {
+                        currentTbody.querySelectorAll('.preview-item-row').forEach(function (r, idx) {
+                            var numTd = r.querySelector('.preview-row-num');
+                            if (numTd) numTd.textContent = idx + 1;
+                        });
+                    }
+                    updateSummaryCounts();
+                });
+            }
+
+            return tr;
+        }
+
+        // ── NA date cleaner ──────────────────────────────────────────
+        function cleanDateOrBlank(val) {
+            if (!val) return '';
+            var naValues = ['na', 'n/a', 'n.a.', 'n.a', 'none', '-', '--', 'nil', 'null'];
+            if (naValues.indexOf(String(val).toLowerCase().trim()) !== -1) return '';
+            return val;
+        }
+
+        // ── Preview-card custom autocomplete dropdown ────────────────
+        function bindPreviewAutocomplete(input, dataList, dropdown, onSelect) {
+            function showOptions(searchText) {
+                dropdown.innerHTML = '';
+                var searchLower = (searchText || '').toLowerCase().trim();
+                var filtered = searchLower
+                    ? dataList.filter(function(item) { return item.nameLower.indexOf(searchLower) !== -1; })
+                    : dataList.slice(0, 40);
+
+                if (filtered.length === 0) {
+                    dropdown.style.display = 'none';
+                    return;
+                }
+
+                filtered.forEach(function(item) {
+                    var opt = document.createElement('div');
+                    opt.style.cssText = 'padding:0.55rem 0.75rem;cursor:pointer;font-size:0.82rem;border-bottom:1px solid var(--border,#f0f0f0);color:var(--text,#1e293b);';
+                    opt.textContent = item.name;
+                    opt.addEventListener('mouseover', function() { this.style.background = 'var(--surface-raised,#f1f5f9)'; });
+                    opt.addEventListener('mouseout',  function() { this.style.background = ''; });
+                    opt.addEventListener('mousedown', function(e) {
+                        e.preventDefault();
+                        input.value = item.name;
+                        dropdown.style.display = 'none';
+                        if (onSelect) onSelect(item);
+                    });
+                    dropdown.appendChild(opt);
+                });
+                dropdown.style.display = 'block';
+            }
+
+            input.addEventListener('input',  function() { showOptions(this.value); });
+            input.addEventListener('focus',  function() { showOptions(this.value); });
+            input.addEventListener('blur',   function() { setTimeout(function() { dropdown.style.display = 'none'; }, 220); });
+        }
+
+        // ── Helper to update summary counts and badges ────────────────
+        function updateSummaryCounts() {
+            var cards = groupsContainer.querySelectorAll('.receiving-group-card');
+            var totalCards = cards.length;
+            var totalItems = 0;
+            cards.forEach(function(c, cIdx) {
+                var numRows = c.querySelectorAll('.preview-item-row').length;
+                totalItems += numRows;
+                var badge = c.querySelector('.group-item-count-badge');
+                if (badge) badge.textContent = numRows + ' item' + (numRows === 1 ? '' : 's');
+                var cardBadge = c.querySelector('.group-num-badge');
+                if (cardBadge) cardBadge.textContent = 'Receiving #' + (cIdx + 1);
+            });
+
+            if (totalCards === 0) {
+                resetState();
+                return;
+            }
+
+            summaryTitleEl.innerHTML =
+                '<span style="background:var(--primary,#2563eb);color:#fff;padding:0.2rem 0.65rem;border-radius:9999px;font-size:0.8rem;font-weight:700;">' +
+                totalCards + ' Receiving' + (totalCards > 1 ? 's' : '') + ' Ready</span> ' +
+                '<span style="font-size:0.9rem;font-weight:600;color:var(--text,#1e293b);">' +
+                (totalCards > 1 ? 'editable preview per Purchase Order, ICS/PTR/RIS & Program' : 'editable preview') +
+                '</span>';
+
+            previewCountEl.innerHTML =
+                'Total: <strong>' + totalItems + ' item' + (totalItems === 1 ? '' : 's') + '</strong> across <strong>' + totalCards + ' receiving' + (totalCards === 1 ? '' : 's') + '</strong>. All fields are editable for double checking.';
+
+            importAllBtnText.textContent = 'Import All (' + totalCards + ' Receiving' + (totalCards > 1 ? 's' : '') + ', ' + totalItems + ' Items)';
+
+            if (totalCards === 1) {
+                confirmBtn.style.display = 'inline-flex';
+                confirmBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Fill Form with This Receiving';
+            } else {
+                confirmBtn.style.display = 'inline-flex';
+                confirmBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Fill Form with 1st Receiving';
+            }
+        }
+
+        // ── Collect full payload from a single receiving card ────────
+        function collectGroupPayload(card) {
+            if (!card) return null;
+
+            var poInp        = card.querySelector('.group-po-input');
+            var supSelect    = card.querySelector('.group-supplier-select');
+            var supCustomInp = card.querySelector('.group-supplier-custom');
+            var icsInp       = card.querySelector('.group-ics-input');
+            var docDateInp   = card.querySelector('.group-document-date');
+            var dateRecInp   = card.querySelector('.group-date-received');
+            var recByInp     = card.querySelector('.group-received-by');
+            var progInp      = card.querySelector('.group-program-input');
+            var coordInp     = card.querySelector('.group-coordinator');
+
+            var supplierId = null;
+            var supplierDealer = '';
+
+            if (supSelect) {
+                if (supSelect.value === '__custom__') {
+                    supplierDealer = (supCustomInp && supCustomInp.value) ? supCustomInp.value.trim() : (supSelect.selectedOptions[0]?.textContent || '');
+                } else if (supSelect.value) {
+                    supplierId = supSelect.value;
+                    supplierDealer = supSelect.selectedOptions[0] ? supSelect.selectedOptions[0].textContent.trim() : '';
+                } else if (supCustomInp && supCustomInp.value.trim()) {
+                    supplierDealer = supCustomInp.value.trim();
+                }
+            }
+
+            var items = [];
+            var rows = card.querySelectorAll('.preview-item-row');
+            rows.forEach(function (tr) {
+                var codeInp    = tr.querySelector('.preview-item-code');
+                var descInp    = tr.querySelector('.preview-item-desc');
+                var catInp     = tr.querySelector('.preview-item-cat');
+                var uomInp     = tr.querySelector('.preview-item-uom');
+                var lotInp     = tr.querySelector('.preview-item-lot');
+                var expiryInp  = tr.querySelector('.preview-item-expiry');
+                var qtyInp     = tr.querySelector('.preview-item-qty');
+                var costInp    = tr.querySelector('.preview-item-cost');
+                var locInp     = tr.querySelector('.preview-item-location');
+                var reorderInp = tr.querySelector('.preview-item-reorder');
+
+                var desc = descInp ? descInp.value.trim() : '';
+                if (desc === '') return;
+
+                items.push({
+                    item_code:         codeInp ? codeInp.value.trim() : '',
+                    item_description:  desc,
+                    category:          catInp ? catInp.value : 'DM',
+                    uom:               uomInp ? uomInp.value.trim() : '',
+                    lot_number:        lotInp ? lotInp.value.trim() : '',
+                    expiry_date:       expiryInp ? expiryInp.value : '',
+                    quantity_received: qtyInp ? (parseInt(qtyInp.value, 10) || 1) : 1,
+                    unit_cost:         costInp && costInp.value !== '' ? parseFloat(costInp.value) : null,
+                    location:          locInp ? locInp.value.trim() : '',
+                    reorder_level:     reorderInp && reorderInp.value !== '' ? parseInt(reorderInp.value, 10) : 0,
+                });
+            });
+
+            return {
+                po_number:           poInp ? poInp.value.trim() : '',
+                supplier_id:         supplierId,
+                supplier_dealer:     supplierDealer,
+                ics_ptr_ris:         icsInp ? icsInp.value.trim() : '',
+                document_date:       docDateInp ? docDateInp.value : '',
+                date_received:       dateRecInp && dateRecInp.value ? dateRecInp.value : '{{ now()->toDateString() }}',
+                received_by:         recByInp ? recByInp.value.trim() : '',
+                stock_keeping_unit:  progInp ? progInp.value.trim() : '',
+                program_coordinator: coordInp ? coordInp.value.trim() : '',
+                items:               items,
+            };
+        }
+
+        // ── "Fill Form with Specific Receiving Card" helper ──────────
+        function fillFormWithGroupCard(card) {
+            var payload = collectGroupPayload(card);
+            if (!payload) return;
+            if (!payload.items || !payload.items.length) {
+                alert('This receiving does not have any items with a description to fill into the form.');
+                return;
+            }
+
+            var setVal = function(name, val) {
+                var inp = document.querySelector('#receivingForm [name="' + name + '"]');
+                if (inp) {
+                    inp.value = (val !== null && val !== undefined) ? val : '';
+                    inp.dispatchEvent(new Event('input', { bubbles: true }));
+                    inp.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            };
+
+            setVal('po_number',           payload.po_number);
+            setVal('ics_ptr_ris',         payload.ics_ptr_ris);
+            setVal('document_date',       payload.document_date);
+            setVal('date_received',       payload.date_received || '{{ now()->toDateString() }}');
+            setVal('received_by',         payload.received_by);
+            setVal('stock_keeping_unit',  payload.stock_keeping_unit);
+            setVal('program_coordinator', payload.program_coordinator);
+
+            // Auto-select matching supplier if available
+            var supSelect = document.querySelector('#receivingForm select[name="supplier_id"]');
+            if (supSelect) {
+                if (payload.supplier_id) {
+                    supSelect.value = payload.supplier_id;
+                    supSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                } else if (payload.supplier_dealer) {
+                    var needle = payload.supplier_dealer.toLowerCase().trim();
+                    for (var s = 0; s < supSelect.options.length; s++) {
+                        var opt = supSelect.options[s];
+                        var optText = opt.text.toLowerCase().trim();
+                        if (opt.value && (optText === needle || (needle.length > 2 && optText.includes(needle)) || (optText.length > 2 && needle.includes(optText)))) {
+                            supSelect.value = opt.value;
+                            supSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                            break;
                         }
                     }
                 }
             }
 
-            var container   = document.getElementById('receiving-items');
-            var addBtn      = document.getElementById('add-receiving-item-button');
-            var allRows     = container.querySelectorAll('.receiving-item-row');
+            var container = document.getElementById('receiving-items');
+            var addBtn    = document.getElementById('add-receiving-item-button');
+            var allRows   = container.querySelectorAll('.receiving-item-row');
 
             // Remove all rows except the first, then clear the first
             allRows.forEach(function (r, i) { if (i > 0) r.remove(); });
             var firstRow = container.querySelector('.receiving-item-row');
             if (firstRow) clearRow(firstRow);
 
-            // Populate
-            importedRows.forEach(function (rowData, i) {
+            // Populate rows
+            payload.items.forEach(function (rowData, i) {
                 var targetRow;
                 if (i === 0) {
                     targetRow = container.querySelector('.receiving-item-row');
                 } else {
-                    if (addBtn) addBtn.click();                                // uses existing addItemRow()
+                    if (addBtn) addBtn.click();
                     var current = container.querySelectorAll('.receiving-item-row');
                     targetRow   = current[current.length - 1];
                 }
@@ -1376,6 +1842,97 @@
             // Collapse the panel and scroll to the form
             panelBody.style.display = 'none';
             document.getElementById('receivingForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        // ── "Fill Form with 1st Receiving" button ───────────────────
+        confirmBtn.addEventListener('click', function () {
+            var firstCard = groupsContainer.querySelector('.receiving-group-card');
+            if (firstCard) {
+                fillFormWithGroupCard(firstCard);
+            }
+        });
+
+        // ── "Import All Receivings Directly" button ──────────────────
+        importAllBtn.addEventListener('click', function () {
+            var cards = groupsContainer.querySelectorAll('.receiving-group-card');
+            if (!cards.length) return;
+
+            var payloadGroups = [];
+            var totalItemsCount = 0;
+
+            for (var c = 0; c < cards.length; c++) {
+                var payload = collectGroupPayload(cards[c]);
+                if (payload && payload.items && payload.items.length > 0) {
+                    payloadGroups.push(payload);
+                    totalItemsCount += payload.items.length;
+                }
+            }
+
+            if (payloadGroups.length === 0) {
+                alert('No valid items found across any receiving groups. Please make sure item descriptions are filled.');
+                return;
+            }
+
+            var confirmMsg = 'You are about to import ' + payloadGroups.length + ' separate receiving(s) with ' + totalItemsCount + ' total item(s) directly into the inventory system.\n\n' +
+                'Do you want to proceed and save now?';
+
+            if (!confirm(confirmMsg)) return;
+
+            // Show loading state
+            importAllBtn.disabled = true;
+            confirmBtn.disabled   = true;
+            loadingEl.innerHTML   =
+                '<div style="display:inline-block;width:20px;height:20px;border:3px solid var(--border,#e2e8f0);border-top-color:var(--primary,#2563eb);border-radius:50%;animation:spin 0.7s linear infinite;vertical-align:middle;margin-right:0.5rem;"></div>' +
+                'Saving ' + payloadGroups.length + ' receiving(s) and updating inventory stock, please wait…';
+            loadingEl.style.display = 'block';
+            globalErr.style.display = 'none';
+
+            var tokenInput = document.querySelector('#receivingForm input[name="_token"]');
+            var token = tokenInput ? tokenInput.value : '';
+
+            fetch(bulkStoreUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': token,
+                },
+                body: JSON.stringify({
+                    groups: payloadGroups,
+                    _token: token,
+                }),
+            })
+            .then(function (res) {
+                return res.json().then(function (data) {
+                    return { ok: res.ok, data: data };
+                });
+            })
+            .then(function (result) {
+                loadingEl.style.display = 'none';
+                importAllBtn.disabled   = false;
+                confirmBtn.disabled     = false;
+
+                if (!result.ok || !result.data.success) {
+                    var msg = escHtml(result.data.message || 'Bulk import failed.');
+                    globalErr.innerHTML     = '<strong>Import Error:</strong> ' + msg;
+                    globalErr.style.display = 'block';
+                    return;
+                }
+
+                // Redirect to receivings list upon successful bulk save!
+                if (result.data.redirect_url) {
+                    window.location.href = result.data.redirect_url;
+                } else {
+                    window.location.href = '{{ route("receivings.index") }}';
+                }
+            })
+            .catch(function (err) {
+                loadingEl.style.display = 'none';
+                importAllBtn.disabled   = false;
+                confirmBtn.disabled     = false;
+                globalErr.textContent   = 'Network error while saving: ' + err.message;
+                globalErr.style.display = 'block';
+            });
         });
 
         function clearRow(row) {
@@ -1455,4 +2012,3 @@
 
     @endpush
 @endsection
-

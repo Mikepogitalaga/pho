@@ -102,6 +102,12 @@
             margin-bottom: 8px;
             box-sizing: border-box;
         }
+        .category-heading {
+            margin: 4px 0;
+            font-size: 10pt;
+            font-weight: bold;
+            text-align: center;
+        }
         .item-border table {
             border-collapse: collapse;
             border: none;
@@ -324,9 +330,36 @@
 @php
     $items      = $release->items;
     $perPage    = 20;
-    $chunks     = $items->chunk($perPage);
-    $totalPages = $chunks->count() ?: 1;
-    $grandTotal = $items->sum(fn($i) => ($i->unit_cost ?? 0) * $i->quantity_released);
+    $categoryOrder = ['DM', 'MDL', 'Other supplies'];
+    $groupedItems = $items->groupBy(function ($releaseItem) use ($categoryOrder) {
+        $category = trim((string) ($releaseItem->category ?: $releaseItem->item?->category));
+
+        foreach ($categoryOrder as $knownCategory) {
+            if (strcasecmp($category, $knownCategory) === 0) {
+                return $knownCategory;
+            }
+        }
+
+        return $category !== '' ? $category : 'Uncategorized';
+    });
+    $groupedItems = $groupedItems->sortBy(function ($group, $category) use ($categoryOrder) {
+        $position = array_search($category, $categoryOrder, true);
+
+        return $position === false ? count($categoryOrder) : $position;
+    });
+    $pages = collect();
+    foreach ($groupedItems as $category => $categoryItems) {
+        foreach ($categoryItems->chunk($perPage) as $chunk) {
+            $pages->push(['category' => $category, 'items' => $chunk]);
+        }
+    }
+    if ($pages->isEmpty()) {
+        $pages->push(['category' => null, 'items' => collect()]);
+    }
+    $totalPages = $pages->count();
+    $categoryTotals = $groupedItems->map(
+        fn($categoryItems) => $categoryItems->sum(fn($i) => ($i->unit_cost ?? 0) * $i->quantity_released)
+    );
 
     // Resolve date_acquired per release item from receiving_items
     $dateAcquiredMap = [];
@@ -345,8 +378,12 @@
     }
 @endphp
 
-@foreach($chunks as $pageIndex => $chunk)
-@php $pageNum = $pageIndex + 1; @endphp
+@foreach($pages as $pageIndex => $page)
+@php
+    $pageNum = $pageIndex + 1;
+    $chunk = $page['items'];
+    $pageTotal = $categoryTotals->get($page['category'], 0);
+@endphp
 <div class="page">
 
     {{-- ── Header ── --}}
@@ -368,6 +405,9 @@
     </div>
 
     {{-- ── Items Table ── --}}
+    @if($page['category'])
+        <div class="category-heading">{{ $page['category'] }}</div>
+    @endif
     <div class="item-border">
     <table class="table table-bordered" cellpadding="3" cellspacing="0" width="100%">
         <tr>
@@ -409,27 +449,20 @@
             <td colspan="11" style="text-align:center;padding:8px;">No items recorded.</td>
         </tr>
         @endforelse
-        @if($pageNum === $totalPages)
-          <tfoot>
+        <tfoot>
             <tr class="grand-total-row">
               <td colspan="8" class="text-end fw-bold">GRAND TOTAL</td>
-              <td class="col-amt text-end fw-bold">₱ {{ number_format($grandTotal, 2) }}</td>
+              <td class="col-amt text-end fw-bold">₱ {{ number_format($pageTotal, 2) }}</td>
               <td colspan="2" class="text-center fw-bold"></td>
             </tr>
-          </tfoot>
-        @endif
+        </tfoot>
     </table>
 
-    {{-- ── Total (last page only) ── --}}
-    @if($pageNum === $totalPages)
-        <!-- Grand Total Section -->
+    @if($release->notes)
         <div class="mb-3">
-          
-          @if($release->notes)
-          <label class="form-label fw-bold">Purpose / Activity: {{ $release->notes ?? '' }}</label>
-          @endif
-                   
+            <label class="form-label fw-bold">Purpose / Activity: {{ $release->notes }}</label>
         </div>
+    @endif
 
 
       
@@ -547,7 +580,6 @@
         </div>
 
         </div>
-        @endif
 
     <div class="page-footer">
         <div class="form-id">PHO-Ap-SCM-Form 1</div>

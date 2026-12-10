@@ -66,7 +66,7 @@
                     <option value="released" @selected(request('status') === 'released')>Released</option>
                     <option value="released-through-pass" @selected(request('status') === 'released-through-pass')>Released through pass</option>
                     <option value="canceled" @selected(request('status') === 'canceled')>Canceled</option>
-                    <option value="returned" @selected(request('status') === 'returned')>Returned</option>
+                    <option value="returned" @selected(request('status') === 'returned')>Released/Returned</option>
                 </select>
             </div>
 
@@ -159,22 +159,25 @@
                                   </div>
                               </td>
                               <td data-label="Date Released">{{ optional($release->date_released)->format('M d, Y') ?? '—' }}</td>
-                              <td data-label="Status">
-                                  @php
-                                      $statusClass = match($release->status) {
-                                          'Released' => 'badge-success',
-                                          'Released through pass' => 'badge-info',
-                                          'Unreleased' => 'badge-warning',
-                                          'Canceled' => 'badge-danger',
-                                          'Returned' => 'badge-secondary',
-                                          default => 'badge-secondary',
-                                      };
-                                  @endphp
-                                  <span class="status-pill {{ $statusClass }}">{{ $release->status }}</span>
+                             <td data-label="Status">
+                                   @php
+                                       $statusClass = match($release->status) {
+                                           'Released' => 'badge-success',
+                                           'Released/Returned' => 'badge-warning',
+                                           'Released through pass' => 'badge-info',
+                                           'Unreleased' => 'badge-warning',
+                                           'Canceled' => 'badge-danger',
+                                           default => 'badge-secondary',
+                                       };
+                                   @endphp
+                                   <span class="status-pill {{ $statusClass }}">{{ $release->status === 'Returned' ? 'Released/Returned' : $release->status }}</span>
+                               </td>
+                              <td class="mobile-card-actions">
+                                  <a href="{{ route('releases.view', $release) }}" class="btn btn-secondary" style="min-height:auto; padding:0.35rem 0.85rem; font-size:0.82rem;">View</a>
+                                  @unless ($programUser)
+                                      <a href="{{ route('releases.edit', $release) }}" class="btn btn-primary" style="min-height:auto; padding:0.35rem 0.85rem; font-size:0.82rem;">Edit</a>
+                                  @endunless
                               </td>
-                             <td class="mobile-card-actions">
-                                 <a href="{{ route('releases.view', $release) }}" class="btn btn-secondary" style="min-height:auto; padding:0.35rem 0.85rem; font-size:0.82rem;">View</a>
-                             </td>
                          </tr>
 
                      @empty
@@ -202,37 +205,37 @@
                 document.getElementById('releasesTable').scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
 
-            document.querySelectorAll('.view-items-btn').forEach(function(btn) {
-                btn.addEventListener('click', function(e) {
-                    e.stopPropagation();
-                    const dropdown = this.nextElementSibling;
-                    const items = JSON.parse(this.dataset.items || '[]');
+             document.querySelectorAll('.view-items-btn').forEach(function(btn) {
+                 btn.addEventListener('click', function(e) {
+                     e.stopPropagation();
+                     const dropdown = this.nextElementSibling;
+                     const items = JSON.parse(this.dataset.items || '[]');
 
-                    document.querySelectorAll('.items-dropdown').forEach(function(d) {
-                        if (d !== dropdown) {
-                            d.style.display = 'none';
-                        }
-                    });
+                     document.querySelectorAll('.items-dropdown').forEach(function(d) {
+                         if (d !== dropdown) {
+                             d.style.display = 'none';
+                         }
+                     });
 
-                    dropdown.innerHTML = items.map(function(it, idx) {
-                        return '<div style="padding:0.45rem 0.75rem; border-bottom:1px solid var(--border); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' +
-                            '<span style="font-weight:700; margin-right:0.5rem; color:var(--text-muted);">' + (idx + 1) + '.</span>' +
-                            '<span>' + (it || '—') + '</span></div>';
-                    }).join('');
+                     dropdown.innerHTML = items.map(function(it, idx) {
+                         return '<div style="padding:0.45rem 0.75rem; border-bottom:1px solid var(--border); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' +
+                             '<span style="font-weight:700; margin-right:0.5rem; color:var(--text-muted);">' + (idx + 1) + '.</span>' +
+                             '<span>' + (it || '—') + '</span></div>';
+                     }).join('');
 
-                    dropdown.style.display = 'block';
-                });
-            });
+                  dropdown.style.display = 'block';
+              });
+          });
 
-            document.addEventListener('click', function(e) {
-                if (!e.target.closest('.item-desc-cell')) {
-                    document.querySelectorAll('.items-dropdown').forEach(function(d) {
-                        d.style.display = 'none';
-                    });
-                }
-            });
-        });
-    </script>
+          document.addEventListener('click', function(e) {
+              if (!e.target.closest('.item-desc-cell')) {
+                  document.querySelectorAll('.items-dropdown').forEach(function(d) {
+                      d.style.display = 'none';
+                  });
+              }
+          });
+      });
+  </script>
     @endpush
 
     <style>

@@ -80,7 +80,7 @@
                 </span>
                 <span class="kpi-card-label">Net Inventory</span>
             </div>
-            <p class="kpi-card-value">{{ number_format($totalItemsReceived - $totalReleasedItems) }}</p>
+            <p class="kpi-card-value">{{ number_format($netInventory) }}</p>
             <p class="kpi-card-foot">Balance (received − released)</p>
         </article>
 
@@ -89,10 +89,10 @@
                 <span class="kpi-card-icon" aria-hidden="true">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
                 </span>
-                <span class="kpi-card-label">DOH Suppliers</span>
+                <span class="kpi-card-label">Inventory Value</span>
             </div>
-            <p class="kpi-card-value">{{ number_format($totalSuppliers) }}</p>
-            <p class="kpi-card-foot">Registered DOH vendors</p>
+            <p class="kpi-card-value">₱{{ number_format($inventoryValue, 2) }}</p>
+            <p class="kpi-card-foot">Weighted average cost × net inventory</p>
         </article>
     </section>
 

@@ -6,7 +6,11 @@
         <th></th><th></th><th></th><th>{{ $sum('beginning_qty') }}</th><th>{{ $sum('beginning_cost') }}</th>
         <th>{{ $sum('purchase_gso_qty') }}</th><th></th><th>{{ $sum('purchase_acp_qty') }}</th><th></th><th>{{ $sum('purchase_doh_qty') }}</th><th></th>
         <th>{{ $summary['available'] }}</th><th>{{ $sum('available_cost') }}</th>
-        <th>{{ $sum('disposal_implementing') }}</th><th>{{ $sum('disposal_hospitals') }}</th><th>{{ $sum('disposal_rhu') }}</th><th>{{ $sum('disposal_nla') }}</th><th>{{ $sum('disposal_cost') }}</th>
+        <th>{{ $summary['disposal_facilities']['Implementing'] }}</th>
+        <th>{{ $summary['disposal_facilities']['Hospitals'] }}</th>
+        <th>{{ $summary['disposal_facilities']['RHU'] }}</th>
+        <th>{{ $summary['disposal_facilities']['NLA'] }}</th>
+        <th>{{ $sum('disposal_cost') }}</th>
         <th>{{ $sum('expired_qty') }}</th><th>{{ $sum('expired_cost') }}</th><th>{{ $summary['ending'] }}</th><th>{{ $sum('ending_cost') }}</th><th>{{ $summary['average_cost'] }}</th><th></th><th>{{ $summary['adjusted_ending'] }}</th><th>{{ $sum('adjusted_amount') }}</th>
     </tr>
     <tr>
@@ -59,7 +63,11 @@
             <td>{{ $row['purchase_acp_qty'] }}</td><td>{{ $row['purchase_acp_cost'] }}</td>
             <td>{{ $row['purchase_doh_qty'] }}</td><td>{{ $row['purchase_doh_cost'] }}</td>
             <td>{{ $row['available_qty'] }}</td><td>{{ $row['available_cost'] }}</td>
-            <td>{{ $row['disposal_implementing'] }}</td><td>{{ $row['disposal_hospitals'] }}</td><td>{{ $row['disposal_rhu'] }}</td><td>{{ $row['disposal_nla'] }}</td><td>{{ $row['disposal_cost'] }}</td>
+            <td>{{ $row['disposal_implementing'] }}</td>
+            <td>{{ $row['disposal_hospitals'] }}</td>
+            <td>{{ $row['disposal_rhu'] }}</td>
+            <td>{{ $row['disposal_nla'] }}</td>
+            <td>{{ $row['disposal_cost'] }}</td>
             <td>{{ $row['expired_qty'] }}</td><td>{{ $row['expired_cost'] }}</td>
             <td>{{ $row['ending_qty'] }}</td><td>{{ $row['ending_cost'] }}</td>
             <td>{{ $row['average_cost'] }}</td>

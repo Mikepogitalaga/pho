@@ -349,6 +349,10 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
         'expiry'     => '',
     ]]
 )->filter(fn($item) => filled($item['code']) || filled($item['name']))->values()->toArray()) !!};
+const pasUsageData      = {!! json_encode($pasUsage ?? []) !!};
+const pasUsageByCode      = pasUsageData.by_code || {};
+const pasUsageByDescription = pasUsageData.by_description || {};
+const pasUsageById        = pasUsageData.by_id || {};
 
 (function () {
     // ---- PTR/ITR/RIS/ELMIS Type Switcher ----
@@ -504,6 +508,7 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
         const lower = searchText.toLowerCase().trim();
         const seen = new Set();
         const filtered = allItemsData.filter(it => {
+            if ((it.qty || 0) === 0) return false;
             if (lower && !it.name.toLowerCase().includes(lower)) return false;
             if (seen.has(it.name.toLowerCase())) return false;
             seen.add(it.name.toLowerCase());
@@ -541,14 +546,14 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
             descInput.value = item.name;
             descInput.title = item.name;
         }
-        if (phocodeInput)  phocodeInput.value  = item.code || '';
-        if (codeHidden)    codeHidden.value    = item.code || '';
-        if (itemIdHidden)  itemIdHidden.value  = item.id || '';
+        if (phocodeInput)  phocodeInput.value  = item.code != null ? item.code : '';
+        if (codeHidden)    codeHidden.value    = item.code != null ? item.code : '';
+        if (itemIdHidden)  itemIdHidden.value  = item.id != null ? item.id : '';
         if (uomInput)      uomInput.value      = item.uom || '';
         if (unitCostInput) unitCostInput.value = item.cost || '';
         if (lotInput)      lotInput.value      = item.lot_number || '';
         if (expiryInput)   expiryInput.value   = item.expiry || '';
-        if (quantityInput) quantityInput.placeholder = 'Available: ' + (item.qty || 0);
+        if (quantityInput) quantityInput.placeholder = (String(item.code) === '0') ? 'Available: —' : ('Available: ' + (item.qty || 0));
         calcTotal(row);
     }
 
@@ -559,6 +564,89 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
         if (disp) {
             disp.value = qty && cost ? (qty * cost).toFixed(2) : '';
         }
+    }
+
+    // Resolve the inventory entry behind a row (by PHO code, then item id, then description)
+    function getRowItemEntry(row) {
+        const codeHidden = row.querySelector('.item-code-select');
+        const idHidden   = row.querySelector('.item-id-select');
+        const descInput  = row.querySelector('.item-description-input');
+        if (codeHidden && codeHidden.value) {
+            const byCode = allItemsData.find(it => (it.code || '') === codeHidden.value);
+            if (byCode) return byCode;
+        }
+        if (idHidden && idHidden.value) {
+            const byId = allItemsData.find(it => String(it.id) === String(idHidden.value));
+            if (byId) return byId;
+        }
+        if (descInput && descInput.value.trim()) {
+            const v = descInput.value.trim().toLowerCase();
+            const byName = allItemsData.find(it => (it.name || '').toLowerCase() === v);
+            if (byName) return byName;
+        }
+        return null;
+    }
+
+    // Row-level availability key. Track stock per PHO code, falling back to item id.
+    const usageKey = e => {
+        if (!e) return '';
+        if (e.code) return 'code:' + String(e.code);
+        return 'id:' + String(e.id);
+    };
+
+    // Total stock a row may draw from, per code or item id.
+    function stockForKey(entry, key) {
+        if (String(key).startsWith('code:')) {
+            const code = String(key).slice(5);
+            return allItemsData.reduce(
+                (sum, it) => sum + ((String(it.code || '') === code) ? (parseFloat(it.qty) || 0) : 0),
+                0
+            );
+        }
+        return parseFloat(entry.qty) || 0;
+    }
+
+    // PAS allocations are not included in the receiving-code availability.
+    function pastUsageForKey(key) {
+        if (!key) return 0;
+        if (String(key).startsWith('code:')) {
+            const code = String(key).slice(5);
+            if (Object.prototype.hasOwnProperty.call(pasUsageByCode, code)) {
+                return parseFloat(pasUsageByCode[code]) || 0;
+            }
+            return 0;
+        }
+        if (String(key).startsWith('id:')) {
+            const id = String(key).slice(3);
+            if (Object.prototype.hasOwnProperty.call(pasUsageById, id)) {
+                return parseFloat(pasUsageById[id]) || 0;
+            }
+            return 0;
+        }
+        return 0;
+    }
+
+    // Code availability already accounts for other releases; subtract PAS
+    // allocations and other rows in this form. Code "0" has no on-hand quantity.
+    function refreshAvailability() {
+        const rows    = Array.from(releaseItems.querySelectorAll('.release-item-row'));
+        const entries = rows.map(getRowItemEntry);
+        const keys    = entries.map(usageKey);
+        rows.forEach((row, i) => {
+            const qtyInput = row.querySelector('.item-quantity-input');
+            if (!qtyInput) return;
+            const codeVal = (row.querySelector('.item-code-select')?.value || '').trim();
+            if (codeVal === '0') { qtyInput.placeholder = 'Available: —'; return; }
+            if (!entries[i] || !keys[i]) { qtyInput.placeholder = 'Available: 0'; return; }
+            const baseQty = Math.max(stockForKey(entries[i], keys[i]) - pastUsageForKey(keys[i]), 0);
+            let used = 0;
+            rows.forEach((r, j) => {
+                if (i === j || keys[j] !== keys[i]) return;
+                const q = r.querySelector('.item-quantity-input');
+                used += parseFloat(q && q.value) || 0;
+            });
+            qtyInput.placeholder = 'Available: ' + Math.max(baseQty - used, 0);
+        });
     }
 
     function bindPhocodeAutocomplete(row) {
@@ -603,6 +691,7 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
             }
 
             const filtered = allItemsData.filter(function(item) {
+                if ((item.qty || 0) === 0) return false;
                 if (q && !((item.code && item.code.toLowerCase().includes(q)) || item.name.toLowerCase().includes(q))) return false;
                 if (!q && descValue && !item.name.toLowerCase().includes(descLower)) return false;
                 if (exactNameIds && !exactNameIds.has(item.id)) return false;
@@ -614,13 +703,14 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
             filtered.forEach(function(item) {
                 const opt = document.createElement('div');
                 Object.assign(opt.style, { padding: '10px 12px', cursor: 'pointer', borderBottom: '1px solid #f0f0f0' });
-                opt.textContent = item.code + ' — ' + item.name + ' (' + (item.qty || 0) + ' available' + (item.expiry ? ' | Exp: ' + item.expiry : '') + ')';
+                opt.textContent = ((String(item.code) === '0' || (item.qty || 0) === 0) ? item.name : (item.code + ' — ' + item.name)) + ((String(item.code) === '0' || (item.qty || 0) === 0) ? '' : ' (' + ((item.qty || 0) + ' available') + (item.expiry ? ' | Exp: ' + item.expiry : '') + ')');
                 opt.addEventListener('mouseover', function() { this.style.background = '#f5f5f5'; });
                 opt.addEventListener('mouseout',  function() { this.style.background = 'transparent'; });
                 opt.addEventListener('click', function() {
                     phocodeInput.value = item.code;
                     dd.style.display = 'none';
                     applyItemToRow(row, item);
+                    refreshAvailability();
                 });
                 dd.appendChild(opt);
             });
@@ -630,6 +720,7 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
         phocodeInput.addEventListener('input', function () {
             if (codeHidden) codeHidden.value = this.value;
             showOptions(this.value);
+            refreshAvailability();
         });
         phocodeInput.addEventListener('focus', function () { showOptions(''); });
         phocodeInput.addEventListener('blur',  function () { setTimeout(function () { dd.style.display = 'none'; }, 200); });
@@ -652,12 +743,14 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
                 const typed = descInput.value.trim().toLowerCase();
                 if (!typed) return;
 
-                let match = allItemsData.find(i => i.name.toLowerCase() === typed || (i.code && i.code.toLowerCase() === typed) || i.id.toString() === typed);
+                const pool = allItemsData.filter(i => (i.qty || 0) !== 0);
+                let match = pool.find(i => i.name.toLowerCase() === typed || (i.code && i.code.toLowerCase() === typed) || i.id.toString() === typed);
                 if (!match) {
-                    match = allItemsData.find(i => i.name.toLowerCase().includes(typed) || (i.code && i.code.toLowerCase().includes(typed)));
+                    match = pool.find(i => i.name.toLowerCase().includes(typed) || (i.code && i.code.toLowerCase().includes(typed)));
                 }
                 if (match) {
                     applyItemToRow(row, match);
+                    refreshAvailability();
                     const expiryInput = row.querySelector('.item-expiry-input');
                     if (expiryInput && match.expiry) expiryInput.value = match.expiry;
                 }
@@ -732,6 +825,7 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
                 }
                 const dd = descInput ? descInput.parentElement.querySelector('.autocomplete-dropdown') : null;
                 if (dd) dd.style.display = 'none';
+                refreshAvailability();
                 if (descInput) descInput.focus();
             });
         });
@@ -747,6 +841,7 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
         }
 
         calcTotal(row);
+        refreshAvailability();
     }
 
     Array.from(releaseItems.querySelectorAll('.release-item-row')).forEach(row => {
@@ -755,14 +850,14 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
         const phocodeInput = row.querySelector('.item-phocode-input');
         const itemIdHidden = row.querySelector('.item-id-select');
         const qtyInput     = row.querySelector('.item-quantity-input');
-        if (descInput && descInput.value.trim()) {
+         if (descInput && descInput.value.trim()) {
             const lower = descInput.value.trim().toLowerCase();
-            const match = allItemsData.find(i => i.name.toLowerCase() === lower || (i.code && i.code.toLowerCase() === lower));
+            const match = allItemsData.filter(i => (i.qty || 0) !== 0).find(i => i.name.toLowerCase() === lower || (i.code && i.code.toLowerCase() === lower));
             if (match) {
                 if (phocodeInput && !phocodeInput.value) phocodeInput.value = match.code;
                 if (itemIdHidden && !itemIdHidden.value) itemIdHidden.value = match.id;
                 if (qtyInput && (!qtyInput.placeholder || qtyInput.placeholder === 'Available: 0')) {
-                    qtyInput.placeholder = 'Available: ' + (match.qty || 0);
+                    qtyInput.placeholder = (String(match.code) === '0') ? 'Available: —' : ('Available: ' + (match.qty || 0));
                 }
             }
         }
@@ -776,6 +871,7 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
             bindRowEvents(row);
             releaseItems.appendChild(row);
             updateIndexes();
+            refreshAvailability();
         });
     }
 
@@ -809,6 +905,7 @@ const allItemsData = {!! json_encode($items->flatMap(fn($i) => $i->receivingItem
                 }
                 if (match) {
                     applyItemToRow(row, match);
+                    refreshAvailability();
                 }
             }
         });

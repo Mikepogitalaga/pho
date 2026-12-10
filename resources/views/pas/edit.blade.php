@@ -472,6 +472,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const q = query.toLowerCase().trim();
         const seen = new Set();
         const filtered = itemsForProgram().filter(it => {
+            if ((it.qty || 0) === 0) return false;
             if (q && !it.name.toLowerCase().includes(q)) return false;
             if (seen.has(it.name.toLowerCase())) return false;
             seen.add(it.name.toLowerCase());
@@ -502,15 +503,15 @@ document.addEventListener('DOMContentLoaded', function () {
         const expiryInput  = row.querySelector('.pas-expiry-input');
         const qtyInput     = row.querySelector('.pas-qty-input');
         if (descInput)    descInput.value    = item.name;
-        if (phocodeInput) phocodeInput.value = item.code || '';
-        if (codeHidden)   codeHidden.value   = item.code || '';
-        if (itemIdHidden) itemIdHidden.value = item.id || '';
-        if (codeInput)    codeInput.value    = item.code || '';
+        if (phocodeInput) phocodeInput.value = item.code != null ? item.code : '';
+        if (codeHidden)   codeHidden.value   = item.code != null ? item.code : '';
+        if (itemIdHidden) itemIdHidden.value = item.id != null ? item.id : '';
+        if (codeInput)    codeInput.value    = item.code != null ? item.code : '';
         if (unitInput)    unitInput.value    = item.unit || '';
         if (costInput)    costInput.value    = item.cost || '';
         if (lotInput)     lotInput.value     = item.lot_number || '';
         if (expiryInput)  expiryInput.value  = item.expiry || '';
-        if (qtyInput)     qtyInput.placeholder = 'Available: ' + (item.qty || 0);
+        if (qtyInput)     qtyInput.placeholder  = (String(item.code) === '0') ? 'Available: —' : ('Available: ' + (item.qty || 0));
         calcTotal(row);
     }
 
@@ -613,14 +614,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Each row's "Available" placeholder shows the stock it can draw from minus
     // the quantities already allocated in other PAS records and in the other
-    // rows of this form competing for the same stock.
+    // rows of this form competing for the same stock. When the PHO code is "0",
+    // no on-hand quantity is shown.
     function refreshAvailability() {
         const rows    = Array.from(container.querySelectorAll('.pas-item-row'));
         const entries = rows.map(getRowItemEntry);
         const keys    = entries.map(usageKey);
         rows.forEach((row, i) => {
-            const qtyInput = row.querySelector('.pas-qty-input');
+            const qtyInput   = row.querySelector('.pas-qty-input');
             if (!qtyInput) return;
+            const codeVal = (row.querySelector('.pas-item-code-hidden')?.value || '').trim();
+            if (codeVal === '0') { qtyInput.placeholder = 'Available: —'; return; }
             if (!entries[i] || !keys[i]) { qtyInput.placeholder = 'Available: 0'; return; }
             const baseQty = Math.max(stockForKey(entries[i], keys[i]) - pastUsageForKey(keys[i]), 0);
             let used = 0;
@@ -691,7 +695,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const syncFromDesc = () => {
             const name = descInput.value.trim();
             const lower = name.toLowerCase();
-            const pool = itemsForProgram();
+            const pool = itemsForProgram().filter(it => (it.qty || 0) !== 0);
             let match = pool.find(it => it.name.toLowerCase() === lower || (it.code || '').toLowerCase() === lower);
             if (!match) {
                 match = pool.find(it => it.name.toLowerCase().includes(lower) || (it.code || '').toLowerCase().includes(lower));
@@ -772,6 +776,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             const filtered = itemsForProgram().filter(function(item) {
+                if ((item.qty || 0) === 0) return false;
                 if (q && !((item.code || '').toLowerCase().includes(q) || item.name.toLowerCase().includes(q))) return false;
                 if (exactNameIds && !exactNameIds.has(item.id)) return false;
                 const seenKey = item.code || ('#' + item.id);
@@ -783,7 +788,7 @@ document.addEventListener('DOMContentLoaded', function () {
             filtered.forEach(function(item) {
                 const opt = document.createElement('div');
                 Object.assign(opt.style, { padding:'10px 12px', cursor:'pointer', borderBottom:'1px solid #f0f0f0' });
-                opt.textContent = (item.code ? item.code + ' — ' + item.name : item.name) + ' (' + (item.qty || 0) + ' available' + (item.expiry ? ' | Exp: ' + item.expiry : '') + ')';
+                opt.textContent = ((String(item.code) === '0' || (item.qty || 0) === 0) ? item.name : (item.code ? item.code + ' — ' + item.name : item.name)) + ((String(item.code) === '0' || (item.qty || 0) === 0) ? '' : ' (' + ((item.qty || 0) + ' available') + (item.expiry ? ' | Exp: ' + item.expiry : '') + ')');
                 opt.addEventListener('mouseover', function() { this.style.background = '#f5f5f5'; });
                 opt.addEventListener('mouseout',  function() { this.style.background = 'transparent'; });
                 opt.addEventListener('click', function() {

@@ -115,10 +115,18 @@
                      <td class="mtd mtd-right" style="background:#7c3aed;">{{ number_format($summary['available']) }}</td>
                      <td class="mtd mtd-right" style="border-right:2px solid #6d28d9; background:#7c3aed;">{{ number_format(array_sum(array_column($rows, 'available_cost')), 2) }}</td>
 
-                     <td class="mtd mtd-right" style="background:#b45309;">{{ number_format(array_sum(array_column($rows, 'disposal_implementing'))) }}</td>
-                     <td class="mtd mtd-right" style="background:#b45309;">{{ number_format(array_sum(array_column($rows, 'disposal_hospitals'))) }}</td>
-                     <td class="mtd mtd-right" style="background:#b45309;">{{ number_format(array_sum(array_column($rows, 'disposal_rhu'))) }}</td>
-                     <td class="mtd mtd-right" style="background:#b45309;">{{ number_format(array_sum(array_column($rows, 'disposal_nla'))) }}</td>
+                     <td class="mtd mtd-right" style="background:#b45309;">
+                         {{ number_format($summary['disposal_facilities']['Implementing']) }}
+                     </td>
+                     <td class="mtd mtd-right" style="background:#b45309;">
+                         {{ number_format($summary['disposal_facilities']['Hospitals']) }}
+                     </td>
+                     <td class="mtd mtd-right" style="background:#b45309;">
+                         {{ number_format($summary['disposal_facilities']['RHU']) }}
+                     </td>
+                     <td class="mtd mtd-right" style="background:#b45309;">
+                         {{ number_format($summary['disposal_facilities']['NLA']) }}
+                     </td>
                      <td class="mtd mtd-right" style="border-right:2px solid #92400e; background:#b45309;">{{ number_format(array_sum(array_column($rows, 'disposal_cost')), 2) }}</td>
 
                      <td class="mtd mtd-right" style="background:#de3f3f">{{ number_format(array_sum(array_column($rows, 'expired_qty'))) }}</td>
@@ -232,10 +240,18 @@
                         <td class="mtd mtd-right" style="background:{{ $i%2===0?'#faf5ff':'#f3e8ff'; }}">{{ number_format($row['available_qty']) }}</td>
                         <td class="mtd mtd-right" style="border-right:2px solid #e9d5ff; background:{{ $i%2===0?'#faf5ff':'#f3e8ff'; }}">{{ number_format($row['available_cost'], 2) }}</td>
 
-                        <td class="mtd mtd-right" style="background:{{ $i%2===0?'#fffbeb':'#fef3c7'; }}">{{ number_format($row['disposal_implementing']) }}</td>
-                        <td class="mtd mtd-right" style="background:{{ $i%2===0?'#fffbeb':'#fef3c7'; }}">{{ number_format($row['disposal_hospitals']) }}</td>
-                        <td class="mtd mtd-right" style="background:{{ $i%2===0?'#fffbeb':'#fef3c7'; }}">{{ number_format($row['disposal_rhu']) }}</td>
-                        <td class="mtd mtd-right" style="background:{{ $i%2===0?'#fffbeb':'#fef3c7'; }}">{{ number_format($row['disposal_nla']) }}</td>
+                        <td class="mtd mtd-right" style="background:{{ $i%2===0?'#fffbeb':'#fef3c7'; }}">
+                            {{ number_format($row['disposal_implementing']) }}
+                        </td>
+                        <td class="mtd mtd-right" style="background:{{ $i%2===0?'#fffbeb':'#fef3c7'; }}">
+                            {{ number_format($row['disposal_hospitals']) }}
+                        </td>
+                        <td class="mtd mtd-right" style="background:{{ $i%2===0?'#fffbeb':'#fef3c7'; }}">
+                            {{ number_format($row['disposal_rhu']) }}
+                        </td>
+                        <td class="mtd mtd-right" style="background:{{ $i%2===0?'#fffbeb':'#fef3c7'; }}">
+                            {{ number_format($row['disposal_nla']) }}
+                        </td>
                         <td class="mtd mtd-right" style="border-right:2px solid #fde68a; background:{{ $i%2===0?'#fffbeb':'#fef3c7'; }}">{{ number_format($row['disposal_cost'], 2) }}</td>
 
                          <td class="mtd mtd-right" style="background:{{ $i%2===0?'#fff1f2':'#ffe4e6'; }}; color:#dc2626; font-weight:600;">{{ number_format($row['expired_qty']) }}</td>

@@ -37,6 +37,7 @@
                         $status = $release->status ?? 'Unreleased';
                         $statusClass = match($status) {
                             'Released' => 'badge-success',
+                            'Released/Returned' => 'badge-warning',
                             'Released through pass' => 'badge-primary',
                             'Canceled' => 'badge-danger',
                             'Returned' => 'badge-warning',
@@ -101,6 +102,9 @@
                             <th style="text-align: center;">Batch / Lot No.</th>
                             <th style="text-align: center;">Expiry Date</th>
                             <th style="text-align: center;">Quantity</th>
+                            <th style="text-align: center;">Returned</th>
+                            <th style="text-align: center;">Remaining</th>
+                            <th style="text-align: center;">Status</th>
                             <th style="text-align: center;">UOM</th>
                             <th style="text-align: right;">Unit Cost</th>
                             <th style="text-align: right;">Total</th>
@@ -109,12 +113,15 @@
                     <tbody>
                         @forelse($release->items as $releaseItem)
                             @php
+                                $returnedQuantity = $releaseItem->returnedQuantity();
+                                $remainingQuantity = max(0, (int) $releaseItem->quantity_released - $returnedQuantity);
+                                $itemStatus = $release->status === 'Canceled' ? 'Cancel' : ($returnedQuantity > 0 ? 'Returned' : 'Released');
                                 $lineTotal = ($releaseItem->unit_cost ?? 0) * $releaseItem->quantity_released;
                                 $recentReceiving = $releaseItem->item->receivingItems->sortByDesc('created_at')->first();
                             @endphp
                             <tr>
                                  <td style="text-align: left;">{{ $releaseItem->item?->name ?? $releaseItem->item_description ?? '—' }}</td>
-                                <td style="text-align: center;">{{ $recentReceiving?->item_code ?? '—' }}</td>
+                                <td style="text-align: center;">{{ $releaseItem->item_code ?: ($recentReceiving?->item_code ?? '—') }}</td>
                                 <td style="text-align: center;">{{ $releaseItem->lot_number ?? '—' }}</td>
                                 <td style="text-align: center;">
                                     @php
@@ -123,13 +130,18 @@
                                     {{ $raw ? \Carbon\Carbon::parse($raw)->format('m/d/Y') : '—' }}
                                 </td>
                                 <td style="text-align: center;">{{ number_format($releaseItem->quantity_released) }}</td>
+                                <td style="text-align: center;">{{ number_format($returnedQuantity) }}</td>
+                                <td style="text-align: center;">{{ number_format($remainingQuantity) }}</td>
+                                <td style="text-align: center;">
+                                    <span class="badge {{ $itemStatus === 'Returned' ? 'badge-warning' : ($itemStatus === 'Cancel' ? 'badge-danger' : 'badge-success') }}">{{ $itemStatus }}</span>
+                                </td>
                                 <td style="text-align: center;">{{ $releaseItem->uom ?? '—' }}</td>
                                 <td style="text-align: right;">₱ {{ isset($releaseItem->unit_cost) ? number_format($releaseItem->unit_cost, 2) : '—' }}</td>
                                 <td style="text-align: right; font-weight: 600; color: var(--danger);">₱ {{ isset($releaseItem->unit_cost) ? number_format($lineTotal, 2) : '—' }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" style="padding: 2.5rem; text-align: center;">
+                                <td colspan="11" style="padding: 2.5rem; text-align: center;">
                                     <div class="empty-state">
                                         <strong style="font-size: 1rem;">No items found</strong>
                                         <div style="margin-top: 0.5rem; color: var(--text-muted);">This release slip does not contain any released items.</div>
@@ -140,13 +152,50 @@
                         @if($release->items->isNotEmpty())
                             <tfoot>
                                 <tr class="grand-total-row">
-                                    <td colspan="7" style="text-align: right; font-weight: 700; padding: 0.75rem 0.5rem;">GRAND TOTAL</td>
+                                    <td colspan="10" style="text-align: right; font-weight: 700; padding: 0.75rem 0.5rem;">GRAND TOTAL</td>
                                     <td style="text-align: right; font-weight: 700; padding: 0.75rem 0.5rem;">
                                         ₱ {{ number_format($release->items->sum(fn($i) => ($i->unit_cost ?? 0) * $i->quantity_released), 2) }}
                                     </td>
                                 </tr>
                             </tfoot>
                         @endif
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="view-section" style="margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--border);">
+            <h2 class="section-title" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 0.85rem;">Return &amp; Correction History</h2>
+            <div class="table-container">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Item</th>
+                            <th>Action</th>
+                            <th style="text-align:center;">Quantity</th>
+                            <th>Reason</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @php
+                            $returnMovements = $release->items
+                                ->flatMap(fn ($line) => $line->returnTransactions->map(fn ($movement) => ['line' => $line, 'movement' => $movement]))
+                                ->sortBy(fn ($entry) => $entry['movement']->created_at);
+                        @endphp
+                        @forelse($returnMovements as $entry)
+                            <tr>
+                                <td>{{ optional($entry['movement']->created_at)->format('M d, Y H:i') ?? '—' }}</td>
+                                <td>{{ $entry['line']->item_description }}</td>
+                                <td>{{ $entry['movement']->quantity < 0 ? 'Return reversed' : 'Returned to stock' }}</td>
+                                <td style="text-align:center;">{{ number_format(abs((int) $entry['movement']->quantity)) }}</td>
+                                <td>{{ $entry['movement']->reason ?: '—' }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" style="padding:1rem;text-align:center;color:var(--text-muted);">No return transactions recorded.</td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>

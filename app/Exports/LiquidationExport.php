@@ -19,6 +19,8 @@ class LiquidationExport implements FromView, WithEvents
 
     protected $summaryQtys = [];
     protected $summaryCosts = [];
+    protected $summaryReturned = [];
+    protected $summaryReturnedCosts = [];
     protected $ptrs = [];
     protected $receivers = [];
     protected $facility = '';
@@ -51,10 +53,15 @@ class LiquidationExport implements FromView, WithEvents
                         'unit_cost' => $item->unit_cost,
                         'qtys' => [],
                         'totals' => [],
+                        'returnedQtys' => [],
+                        'returnedTotals' => [],
                     ];
                 }
-                $allItems[$key]['qtys'][$release->id] = (int) $item->quantity_released;
-                $allItems[$key]['totals'][$release->id] = (float) $item->unit_cost * (int) $item->quantity_released;
+                $returnedQuantity = $item->returnedQuantity();
+                $allItems[$key]['qtys'][$release->id] = ($allItems[$key]['qtys'][$release->id] ?? 0) + (int) $item->quantity_released;
+                $allItems[$key]['totals'][$release->id] = ($allItems[$key]['totals'][$release->id] ?? 0) + (float) $item->unit_cost * (int) $item->quantity_released;
+                $allItems[$key]['returnedQtys'][$release->id] = ($allItems[$key]['returnedQtys'][$release->id] ?? 0) + $returnedQuantity;
+                $allItems[$key]['returnedTotals'][$release->id] = ($allItems[$key]['returnedTotals'][$release->id] ?? 0) + (float) $item->unit_cost * $returnedQuantity;
             }
         }
 
@@ -80,32 +87,36 @@ class LiquidationExport implements FromView, WithEvents
 
             $totalQty = 0;
             $totalCost = 0;
+            $totalReturned = 0;
+            $totalReturnedCost = 0;
             foreach ($release->items as $item) {
                 if ($this->category && $item->category !== $this->category) {
                     continue;
                 }
                 $totalQty += (int) $item->quantity_released;
                 $totalCost += ((float) $item->unit_cost ?? 0) * (int) $item->quantity_released;
+                $totalReturned += $item->returnedQuantity();
+                $totalReturnedCost += (float) ($item->unit_cost ?? 0) * $item->returnedQuantity();
             }
 
         $this->summaryQtys[$release->id] = $totalQty;
         $this->summaryCosts[$release->id] = $totalCost;
+        $this->summaryReturned[$release->id] = $totalReturned;
+        $this->summaryReturnedCosts[$release->id] = $totalReturnedCost;
         $this->ptrs[$release->id] = mb_substr($release->ptr_itr_ris_no ?? $release->release_number ?? '—', 0, 31);
         $this->receivers[$release->id] = $release->received_by ?: '—';
     }
 
-    $totalQtyAll = array_sum($this->summaryQtys);
-    $totalCostAll = array_sum($this->summaryCosts);
-    $totalReturnedAll = 0;
-
         $summaryQtys = $this->summaryQtys;
         $summaryCosts = $this->summaryCosts;
+        $summaryReturned = $this->summaryReturned;
+        $summaryReturnedCosts = $this->summaryReturnedCosts;
         $ptrs = $this->ptrs;
         $receivers = $this->receivers;
         $facility = $this->facility;
 
         return view('exports.liquidation-excel-pivot', compact(
-            'releases', 'allItems', 'summaryQtys', 'summaryCosts', 'ptrs', 'receivers', 'facility'
+            'releases', 'allItems', 'summaryQtys', 'summaryCosts', 'summaryReturned', 'summaryReturnedCosts', 'ptrs', 'receivers', 'facility'
         ));
     }
 

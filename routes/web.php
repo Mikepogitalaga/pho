@@ -45,6 +45,10 @@ Route::middleware('web')->group(function () {
     Route::middleware(['auth', 'active', 'program-user'])->group(function () {
         Route::get('/', [DashboardController::class, 'index']);
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('/dashboard/supply-movement/data', [DashboardController::class, 'supplyMovementData'])->name('dashboard.supply-movement.data');
+        Route::get('/dashboard/top-released-items/data', [DashboardController::class, 'topReleasedItemsData'])->name('dashboard.top-released-items.data');
+        Route::get('/dashboard/releases-by-facility/data', [DashboardController::class, 'releasesByFacilityData'])->name('dashboard.releases-by-facility.data');
+        Route::get('/dashboard/stock-status/data', [DashboardController::class, 'stockStatusData'])->name('dashboard.stock-status.data');
         Route::get('/dashboard/doh', [DashboardController::class, 'dohIndex'])->name('dashboard.doh');
         Route::get('/dashboard/gso', [DashboardController::class, 'gsoIndex'])->name('dashboard.gso');
 
@@ -69,6 +73,7 @@ Route::middleware('web')->group(function () {
         Route::get('receivings/create', [ReceivingController::class, 'create'])->name('receivings.create');
         Route::get('receivings/import-template', [ReceivingController::class, 'importTemplate'])->name('receivings.import-template');
         Route::post('receivings/import-preview', [ReceivingController::class, 'importPreview'])->name('receivings.import-preview');
+        Route::post('receivings/import-store', [ReceivingController::class, 'importStore'])->name('receivings.import-store');
         Route::get('receivings/{receiving}/edit', [ReceivingController::class, 'edit'])->name('receivings.edit');
         Route::put('receivings/{receiving}', [ReceivingController::class, 'update'])->name('receivings.update');
         Route::get('receivings/{receiving}', [ReceivingController::class, 'view'])->name('receivings.view');

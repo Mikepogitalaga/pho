@@ -53,7 +53,7 @@ trait ComputesCodeAvailability
         $unattributed = [];
 
         foreach ($this->activeReleaseItems() as $releaseItem) {
-            $quantity = (int) ($releaseItem->quantity_released ?? 0);
+            $quantity = max(0, (int) ($releaseItem->quantity_released ?? 0) - $releaseItem->returnedQuantity());
 
             if ($quantity <= 0) {
                 continue;
@@ -130,7 +130,7 @@ trait ComputesCodeAvailability
         }
 
         return $this->releaseItems
-            ->filter(fn ($releaseItem) => ! in_array($releaseItem->release?->status ?? '', ['Canceled', 'Returned'], true))
+            ->filter(fn ($releaseItem) => ($releaseItem->release?->status ?? '') !== 'Canceled')
             ->values();
     }
 
