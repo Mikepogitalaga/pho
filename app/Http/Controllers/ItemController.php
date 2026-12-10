@@ -19,6 +19,7 @@ class ItemController extends Controller
         $status = $request->query('status');
         $category = $request->query('category');
         $program = $request->query('program');
+        $supplierType = $request->query('supplier_type');
 
         $query = Item::query()->where(function ($q) {
             $q->whereHas('receivingItems')
@@ -63,6 +64,12 @@ class ItemController extends Controller
 
         if ($category) {
             $query->where('category', $category);
+        }
+
+        if ($supplierType && in_array($supplierType, ['DOH', 'GSO'])) {
+            $query->whereHas('receivingItems.receiving.supplier', function ($q) use ($supplierType) {
+                $q->where('supplier_type', $supplierType);
+            });
         }
 
         $user = auth()->user();
@@ -175,14 +182,14 @@ class ItemController extends Controller
             ->get()
             ->keyBy('supplier_type');
 
-        foreach (['DOH', 'GSO'] as $supplierType) {
-            $supplierStats->put($supplierType, $supplierStats->get($supplierType, (object) [
+        foreach (['DOH', 'GSO'] as $type) {
+            $supplierStats->put($type, $supplierStats->get($type, (object) [
                 'item_count' => 0,
                 'units_received' => 0,
             ]));
         }
 
-        return view('items.index', compact('items', 'search', 'status', 'category', 'categories', 'supplierStats', 'programs', 'program', 'userProgramNames', 'userProgramScoped'));
+        return view('items.index', compact('items', 'search', 'status', 'category', 'categories', 'supplierStats', 'programs', 'program', 'userProgramNames', 'userProgramScoped', 'supplierType'));
     }
 
     public function show(Item $item)
@@ -484,6 +491,7 @@ class ItemController extends Controller
         $status = $request->query('status', '');
         $category = trim((string) $request->query('category', ''));
         $program = trim((string) $request->query('program', ''));
+        $supplierType = $request->query('supplier_type');
 
         $query = Item::query()->where(function ($q) {
             $q->whereHas('receivingItems')
@@ -521,6 +529,12 @@ class ItemController extends Controller
 
         if ($category) {
             $query->where('category', $category);
+        }
+
+        if ($supplierType && in_array($supplierType, ['DOH', 'GSO'])) {
+            $query->whereHas('receivingItems.receiving.supplier', function ($q) use ($supplierType) {
+                $q->where('supplier_type', $supplierType);
+            });
         }
 
         $user = auth()->user();
