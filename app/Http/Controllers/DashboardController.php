@@ -276,7 +276,10 @@ class DashboardController extends Controller
             ->where(function ($q) {
                 $q->whereNull('item_code')
                     ->orWhereRaw('TRIM(item_code) = ?', [''])
-                    ->orWhereNull('expiry_date')
+                    ->orWhere(function ($q2) {
+                        $q2->whereNull('expiry_date')
+                            ->where('no_expiry', false);
+                    })
                     ->orWhereNull('lot_number');
             })
             ->orderByDesc('created_at');
@@ -1072,7 +1075,10 @@ class DashboardController extends Controller
                 ->where(function ($q) {
                     $q->whereNull('item_code')
                         ->orWhereRaw('TRIM(item_code) = ?', [''])
-                        ->orWhereNull('expiry_date')
+                        ->orWhere(function ($q2) {
+                            $q2->whereNull('expiry_date')
+                                ->where('no_expiry', false);
+                        })
                         ->orWhereNull('lot_number');
                 })
                 ->orderByDesc('created_at')

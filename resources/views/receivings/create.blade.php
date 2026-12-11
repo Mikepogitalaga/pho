@@ -6,6 +6,7 @@
 
 @push('styles')
 <style>
+/* ===== Base Input Styles ===== */
 .item-description-input {
     width: 100%;
     min-height: 42px;
@@ -35,18 +36,25 @@
 .preview-table-input {
     width: 100%;
     box-sizing: border-box;
-    padding: 0.35rem 0.5rem;
-    font-size: 0.8rem;
+    padding: 0.4rem 0.55rem;
+    font-size: 0.82rem;
     border: 1px solid var(--border, #cbd5e1);
     border-radius: 0.4rem;
     background: var(--surface, #fff);
     color: var(--text, #1e293b);
-    line-height: 1.35;
+    line-height: 1.4;
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
 .preview-table-input:focus {
     border-color: var(--primary, #2563eb);
     outline: none;
-    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    background: var(--surface, #fff);
+}
+.preview-table-input:disabled {
+    background: var(--surface-muted, #f1f5f9);
+    color: var(--text-muted, #94a3b8);
+    cursor: not-allowed;
 }
 .preview-item-desc {
     width: 100%;
@@ -64,7 +72,7 @@
     text-overflow: ellipsis;
     box-sizing: border-box;
     font-family: inherit;
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     transition: height 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 .preview-item-desc:focus,
@@ -73,6 +81,326 @@
     overflow-y: auto !important;
     border-color: rgba(37, 99, 235, 0.45);
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    min-height: 52px;
+}
+
+/* ===== Import Panel Styles ===== */
+#importPanelBody > div {
+    background: var(--surface-raised, #f8fafc) !important;
+    border-color: var(--border, #e2e8f0) !important;
+}
+
+#importDropZone {
+    border-color: var(--border, #cbd5e1) !important;
+    background: var(--surface, #fff) !important;
+}
+#importDropZone:hover,
+#importDropZone.drag-over {
+    border-color: var(--primary, #2563eb) !important;
+    background: rgba(37, 99, 235, 0.04) !important;
+}
+
+#importDropZone svg {
+    color: var(--text-muted, #94a3b8) !important;
+}
+
+/* ===== Import Preview Container ===== */
+#importPreviewContainer {
+    animation: fadeIn 0.2s ease;
+}
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.preview-summary-bar {
+    background: var(--surface, #fff) !important;
+    border: 1px solid var(--border, #cbd5e1) !important;
+    border-radius: 0.65rem !important;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05) !important;
+}
+
+/* ===== Receiving Group Card ===== */
+.receiving-group-card {
+    border: 1px solid var(--border, #cbd5e1) !important;
+    border-radius: 0.75rem !important;
+    background: var(--surface, #fff) !important;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04) !important;
+    overflow: hidden;
+    transition: box-shadow 0.2s, border-color 0.2s;
+}
+.receiving-group-card:hover {
+    box-shadow: 0 4px 16px rgba(0,0,0,0.06) !important;
+}
+.receiving-group-card .group-header {
+    background: var(--surface-raised, #f8fafc) !important;
+    border-bottom: 1px solid var(--border, #e2e8f0) !important;
+}
+
+/* ===== Meta Grid ===== */
+.meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1rem;
+    padding: 1rem;
+    background: var(--surface, #fff);
+    border-bottom: 1px solid var(--border, #e2e8f0);
+}
+.meta-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+.meta-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--text-muted, #475569);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.meta-field .preview-table-input,
+.meta-field .preview-table-input-group {
+    width: 100%;
+}
+.preview-table-input-group {
+    display: flex;
+    gap: 0.4rem;
+    align-items: flex-start;
+}
+.preview-table-input-group .preview-table-input {
+    flex: 1;
+}
+.preview-table-input-group .btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* ===== Items Table ===== */
+.items-table-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+.preview-items-table {
+    width: 100%;
+    min-width: 1200px;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+}
+.preview-items-table thead th {
+    background: var(--surface-raised, #f1f5f9) !important;
+    color: var(--text-muted, #475569) !important;
+    font-weight: 600;
+    padding: 0.6rem 0.55rem;
+    border-bottom: 2px solid var(--border, #e2e8f0);
+    text-align: left;
+    white-space: nowrap;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+.preview-items-table tbody td {
+    padding: 0.5rem 0.55rem;
+    border-bottom: 1px solid var(--border, #f1f5f9);
+    vertical-align: middle;
+}
+.preview-items-table tbody tr {
+    transition: background 0.15s;
+}
+.preview-items-table tbody tr:hover {
+    background: var(--surface-raised, #f8fafc) !important;
+}
+.preview-items-table tbody tr.has-error {
+    background: rgba(220, 38, 38, 0.05) !important;
+    border-left: 3px solid var(--danger, #dc2626);
+}
+.preview-items-table .preview-row-num {
+    color: var(--text-muted, #64748b);
+    font-weight: 600;
+    font-size: 0.75rem;
+    text-align: center;
+    min-width: 35px;
+}
+
+/* ===== Input Cells ===== */
+.preview-items-table .preview-table-input,
+.preview-items-table .preview-item-desc,
+.preview-items-table select.preview-table-input {
+    font-size: 0.8rem;
+    min-height: 34px;
+}
+.preview-items-table .preview-item-desc {
+    min-height: 34px;
+}
+.preview-items-table .preview-item-desc.expanded {
+    min-height: 56px;
+}
+
+/* ===== Expiry Cell with N/A Checkbox ===== */
+.expiry-cell {
+    display: flex !important;
+    gap: 0.5rem !important;
+    align-items: flex-end !important;
+}
+.expiry-cell .preview-table-input {
+    flex: 1;
+    min-width: 0;
+}
+.expiry-cell .no-expiry-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    cursor: pointer;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    margin-bottom: 0;
+    padding: 0.15rem 0.5rem;
+    border-radius: 9999px;
+    background: var(--surface-muted, #f1f5f9);
+    border: 1px solid var(--border, #e2e8f0);
+    color: var(--text, #1e293b);
+    transition: all 0.15s;
+    flex-shrink: 0;
+}
+.expiry-cell .no-expiry-label:hover {
+    background: var(--surface-raised, #e2e8f0);
+}
+.expiry-cell .no-expiry-label input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--primary, #2563eb);
+    cursor: pointer;
+}
+.expiry-cell .no-expiry-label input[type="checkbox"]:checked + span {
+    color: var(--primary, #2563eb);
+    font-weight: 600;
+}
+
+/* ===== Action Buttons ===== */
+.remove-preview-row-btn {
+    padding: 0.3rem 0.55rem !important;
+    font-size: 0.75rem !important;
+    background: rgba(220, 38, 38, 0.1) !important;
+    color: var(--danger, #dc2626) !important;
+    border: 1px solid rgba(220, 38, 38, 0.25) !important;
+    border-radius: 0.4rem !important;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.remove-preview-row-btn:hover {
+    background: var(--danger, #dc2626) !important;
+    color: #fff !important;
+    border-color: var(--danger, #dc2626) !important;
+}
+
+/* ===== Card Footer ===== */
+.card-footer {
+    background: var(--surface, #fff) !important;
+    border-top: 1px solid var(--border, #f1f5f9) !important;
+    padding: 0.75rem 1rem !important;
+}
+
+/* ===== Error Summary ===== */
+#importRowErrorSummary {
+    background: rgba(234, 179, 8, 0.08) !important;
+    border-color: rgba(234, 179, 8, 0.35) !important;
+    border-radius: 0.65rem !important;
+}
+#importRowErrorSummary li {
+    padding: 0.2rem 0;
+}
+
+/* ===== Responsive ===== */
+@media (max-width: 1024px) {
+    .meta-grid {
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 0.75rem;
+    }
+    .preview-items-table {
+        min-width: 1000px;
+    }
+}
+
+@media (max-width: 768px) {
+    .meta-grid {
+        grid-template-columns: 1fr;
+    }
+    .preview-items-table {
+        min-width: 900px;
+        font-size: 0.75rem;
+    }
+    .preview-items-table th,
+    .preview-items-table td {
+        padding: 0.4rem 0.4rem;
+    }
+    .preview-table-input,
+    .preview-item-desc {
+        padding: 0.3rem 0.45rem;
+        font-size: 0.78rem;
+    }
+    .expiry-cell .no-expiry-label {
+        font-size: 0.68rem;
+        padding: 0.1rem 0.4rem;
+    }
+    .receiving-group-card .group-header {
+        flex-direction: column;
+        align-items: flex-start !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .preview-items-table {
+        min-width: 800px;
+    }
+    .preview-summary-bar {
+        flex-direction: column;
+        align-items: flex-start !important;
+    }
+}
+
+/* ===== Dark Mode Adjustments ===== */
+@media (prefers-color-scheme: dark) {
+    .receiving-group-card,
+    #importPanelBody > div,
+    .preview-summary-bar,
+    .items-table-wrapper,
+    .meta-grid {
+        background: var(--surface, #1e293b) !important;
+        border-color: var(--border, #334155) !important;
+    }
+    .preview-items-table thead th {
+        background: var(--surface-raised, #334155) !important;
+        border-bottom-color: var(--border, #475569) !important;
+    }
+    .preview-items-table tbody td {
+        border-bottom-color: var(--border, #334155) !important;
+    }
+    .preview-items-table tbody tr:hover {
+        background: var(--surface-raised, #334155) !important;
+    }
+    .preview-table-input,
+    .preview-item-desc {
+        background: var(--surface, #1e293b) !important;
+        border-color: var(--border, #475569) !important;
+        color: var(--text, #f1f5f9) !important;
+    }
+    .preview-table-input:focus {
+        background: var(--surface, #1e293b) !important;
+    }
+    .expiry-cell .no-expiry-label {
+        background: var(--surface-muted, #334155) !important;
+        border-color: var(--border, #475569) !important;
+        color: var(--text, #f1f5f9) !important;
+    }
+    .expiry-cell .no-expiry-label:hover {
+        background: var(--surface-raised, #475569) !important;
+    }
+    .expiry-cell .preview-table-input:disabled {
+        background: var(--surface-muted, #1e293b) !important;
+        color: var(--text-muted, #64748b) !important;
+    }
 }
 </style>
 @endpush
@@ -323,7 +651,13 @@
                                     </div>
                                     <div class="form-group">
                                         <label>Expiry Date / Useful Life</label>
-                                        <input type="date" class="item-expiry-input" name="items[0][expiry_date]" />
+                                        <div style="display:flex; gap:0.5rem; align-items:flex-end;">
+                                            <input type="date" class="item-expiry-input" name="items[0][expiry_date]" style="flex:1;" />
+                                            <label style="display:flex; align-items:center; gap:0.35rem; cursor:pointer; font-size:0.85rem; white-space:nowrap; margin-bottom:0;">
+                                                <input type="checkbox" class="item-no-expiry-checkbox" name="items[0][no_expiry]" value="1" style="width:16px; height:16px; accent-color:var(--primary);" />
+                                                <span>No Expiry (N/A)</span>
+                                            </label>
+                                        </div>
                                     </div>
                                     <div class="form-group">
                                         <label>Quantity Received</label>
@@ -407,7 +741,13 @@
                                     </div>
                                     <div class="form-group">
                                         <label>Expiry Date / Useful Life</label>
-                                        <input type="date" class="item-expiry-input" name="items[{{ $index }}][expiry_date]" value="{{ $oldItem['expiry_date'] ?? '' }}" />
+                                        <div style="display:flex; gap:0.5rem; align-items:flex-end;">
+                                            <input type="date" class="item-expiry-input" name="items[{{ $index }}][expiry_date]" value="{{ $oldItem['expiry_date'] ?? '' }}" style="flex:1;" />
+                                            <label style="display:flex; align-items:center; gap:0.35rem; cursor:pointer; font-size:0.85rem; white-space:nowrap; margin-bottom:0;">
+                                                <input type="checkbox" class="item-no-expiry-checkbox" name="items[{{ $index }}][no_expiry]" value="1" @checked(!empty($oldItem['no_expiry'])) style="width:16px; height:16px; accent-color:var(--primary);" />
+                                                <span>No Expiry (N/A)</span>
+                                            </label>
+                                        </div>
                                     </div>
                                     <div class="form-group">
                                         <label>Quantity Received</label>
@@ -842,7 +1182,24 @@
 
         function bindExpiryFix(row) {
             var expiryInput = row.querySelector('.item-expiry-input');
+            var noExpiryCheckbox = row.querySelector('.item-no-expiry-checkbox');
             if (!expiryInput) return;
+
+            function toggleExpiryInput() {
+                if (noExpiryCheckbox && noExpiryCheckbox.checked) {
+                    expiryInput.disabled = true;
+                    expiryInput.value = '';
+                    expiryInput.style.opacity = '0.5';
+                } else {
+                    expiryInput.disabled = false;
+                    expiryInput.style.opacity = '1';
+                }
+            }
+
+            if (noExpiryCheckbox) {
+                noExpiryCheckbox.addEventListener('change', toggleExpiryInput);
+                toggleExpiryInput();
+            }
 
             expiryInput.addEventListener('blur', function() {
                 var val = this.value;
@@ -1249,18 +1606,18 @@
             var validItems  = Math.max(0, totalItems - totalErrors);
 
             // Summary Title
-            var groupBadgeColor = totalGroups > 1 ? 'background:var(--primary,#2563eb)' : 'background:#059669';
+            var groupBadgeColor = totalGroups > 1 ? 'var(--primary,#2563eb)' : '#059669';
             summaryTitleEl.innerHTML =
-                '<span style="' + groupBadgeColor + ';color:#fff;padding:0.2rem 0.65rem;border-radius:9999px;font-size:0.8rem;font-weight:700;">' +
+                '<span style="background:' + groupBadgeColor + ';color:#fff;padding:0.2rem 0.65rem;border-radius:9999px;font-size:0.8rem;font-weight:700;">' +
                 totalGroups + ' Receiving' + (totalGroups > 1 ? 's' : '') + ' Detected</span> ' +
-                '<span style="font-size:0.9rem;font-weight:600;color:var(--text,#1e293b);">' +
+                '<span style="font-size:0.9rem;font-weight:600;color:var(--text);">' +
                 (totalGroups > 1 ? 'editable preview per Purchase Order, ICS/PTR/RIS & Program' : 'editable preview') +
                 '</span>';
 
             previewCountEl.innerHTML =
-                '<span style="color:var(--success,#16a34a);font-weight:600;">✓ ' + validItems + ' valid item' + (validItems === 1 ? '' : 's') + '</span>' +
+                '<span style="color:var(--success);font-weight:600;">✓ ' + validItems + ' valid item' + (validItems === 1 ? '' : 's') + '</span>' +
                 (totalErrors > 0
-                    ? ' &nbsp;|&nbsp; <span style="color:var(--danger,#dc2626);font-weight:600;">⚠ ' + totalErrors + ' with warnings</span>'
+                    ? ' &nbsp;|&nbsp; <span style="color:var(--danger);font-weight:600;">⚠ ' + totalErrors + ' with warnings</span>'
                     : '') +
                 ' &nbsp;|&nbsp; Total: <strong>' + totalItems + ' item' + (totalItems === 1 ? '' : 's') + '</strong> across <strong>' + totalGroups + ' receiving' + (totalGroups === 1 ? '' : 's') + '</strong>. All fields are editable for double checking.';
 
@@ -1280,20 +1637,18 @@
                 var card = document.createElement('div');
                 card.className = 'receiving-group-card';
                 card.dataset.groupIndex = gIdx;
-                card.style.cssText = 'border:1px solid var(--border,#cbd5e1);border-radius:0.65rem;background:var(--surface,#fff);overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.04);';
 
                 // Top Bar
                 var headerHtml =
-                    '<div style="background:var(--surface-raised,#f8fafc);padding:0.75rem 1rem;border-bottom:1px solid var(--border,#e2e8f0);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.6rem;">' +
+                    '<div class="group-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.6rem;padding:0.75rem 1rem;">' +
                         '<div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;">' +
-                            '<span class="group-num-badge" style="background:var(--primary,#2563eb);color:#fff;padding:0.2rem 0.55rem;border-radius:9999px;font-size:0.76rem;font-weight:700;">Receiving #' + (gIdx + 1) + '</span>' +
-                            '<span class="group-item-count-badge" style="background:rgba(37,99,235,0.08);color:var(--primary,#2563eb);font-size:0.75rem;font-weight:600;padding:0.15rem 0.5rem;border-radius:9999px;">' +
+                            '<span class="group-num-badge">Receiving #' + (gIdx + 1) + '</span>' +
+                            '<span class="group-item-count-badge">' +
                                 group.items.length + ' item' + (group.items.length === 1 ? '' : 's') +
                             '</span>' +
                         '</div>' +
                         '<div style="display:flex;gap:0.4rem;align-items:center;">' +
-                            '<button type="button" class="btn btn-secondary fill-group-btn" ' +
-                                'style="font-size:0.78rem;padding:0.35rem 0.65rem;display:flex;align-items:center;gap:0.3rem;">' +
+                            '<button type="button" class="btn btn-secondary fill-group-btn" style="font-size:0.78rem;padding:0.35rem 0.65rem;display:flex;align-items:center;gap:0.3rem;">' +
                                 '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>' +
                                 'Fill Form with this Receiving' +
                             '</button>' +
@@ -1317,85 +1672,85 @@
                     supplierOptions = '<option value="__custom__" selected>+ Custom: "' + escHtml(customName) + '"</option>' + supplierOptions;
                 }
 
-                // Header Fields Grid (All 8 header fields)
+                // Header Fields Grid (All 8 header fields) - using CSS classes
                 var metaHtml =
-                    '<div style="background:var(--surface,#fff);padding:0.85rem 1rem;border-bottom:1px solid var(--border,#e2e8f0);display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:0.75rem;">' +
-                        '<div>' +
-                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Purchase Order / Source Document No.</label>' +
+                    '<div class="meta-grid">' +
+                        '<div class="meta-field">' +
+                            '<label class="meta-label">Purchase Order / Source Document No.</label>' +
                             '<input type="text" class="preview-table-input group-po-input" value="' + escHtml(group.po_number || '') + '" placeholder="PO / Source Doc No.">' +
                         '</div>' +
-                        '<div>' +
-                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Supplier / Dealer</label>' +
-                            '<select class="preview-table-input group-supplier-select">' +
-                                supplierOptions +
-                            '</select>' +
-                            '<input type="text" class="preview-table-input group-supplier-custom" placeholder="New Supplier Name" value="' + escHtml(customName) + '" style="margin-top:0.35rem;display:' + (isCustom ? 'block' : 'none') + ';">' +
-                        '</div>' +
-                        '<div>' +
-                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">ICS / PTR / RIS</label>' +
-                            '<input type="text" class="preview-table-input group-ics-input" value="' + escHtml(group.ics_ptr_ris || '') + '" placeholder="ICS / PTR / RIS">' +
-                        '</div>' +
-                        '<div>' +
-                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Date (PTR/RIS/ICS)</label>' +
-                            '<input type="date" class="preview-table-input group-document-date" value="' + escHtml(cleanDateOrBlank(group.document_date)) + '">' +
-                        '</div>' +
-                        '<div>' +
-                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Date Received</label>' +
-                            '<input type="date" class="preview-table-input group-date-received" value="' + escHtml(cleanDateOrBlank(group.date_received) || '{{ now()->toDateString() }}') + '">' +
-                        '</div>' +
-                        '<div>' +
-                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Received By</label>' +
-                            '<input type="text" class="preview-table-input group-received-by" value="' + escHtml(group.received_by || '') + '" placeholder="Received By">' +
-                        '</div>' +
-                        '<div>' +
-                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Stock Keeping Unit (Program)</label>' +
-                            '<div style="position:relative;">' +
-                                '<input type="text" class="preview-table-input group-program-input" autocomplete="off" value="' + escHtml(group.stock_keeping_unit || '') + '" placeholder="Search / select program...">' +
-                                '<div class="preview-program-dd" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:1100;background:var(--surface,#fff);border:1px solid var(--border,#ddd);border-radius:0.4rem;max-height:180px;overflow-y:auto;box-shadow:0 4px 10px rgba(0,0,0,.12);margin-top:2px;"></div>' +
+                        '<div class="meta-field">' +
+                            '<label class="meta-label">Supplier / Dealer</label>' +
+                            '<div class="preview-table-input-group">' +
+                                '<select class="preview-table-input group-supplier-select">' + supplierOptions + '</select>' +
+                                '<input type="text" class="preview-table-input group-supplier-custom" placeholder="New Supplier Name" value="' + escHtml(customName) + '" style="display:' + (isCustom ? 'block' : 'none') + ';">' +
                             '</div>' +
                         '</div>' +
-                        '<div>' +
-                            '<label style="display:block;font-size:0.75rem;font-weight:700;color:var(--text-muted,#475569);margin-bottom:0.25rem;">Program Coordinator</label>' +
+                        '<div class="meta-field">' +
+                            '<label class="meta-label">ICS / PTR / RIS</label>' +
+                            '<input type="text" class="preview-table-input group-ics-input" value="' + escHtml(group.ics_ptr_ris || '') + '" placeholder="ICS / PTR / RIS">' +
+                        '</div>' +
+                        '<div class="meta-field">' +
+                            '<label class="meta-label">Date (PTR/RIS/ICS)</label>' +
+                            '<input type="date" class="preview-table-input group-document-date" value="' + escHtml(cleanDateOrBlank(group.document_date)) + '">' +
+                        '</div>' +
+                        '<div class="meta-field">' +
+                            '<label class="meta-label">Date Received</label>' +
+                            '<input type="date" class="preview-table-input group-date-received" value="' + escHtml(cleanDateOrBlank(group.date_received) || '{{ now()->toDateString() }}') + '">' +
+                        '</div>' +
+                        '<div class="meta-field">' +
+                            '<label class="meta-label">Received By</label>' +
+                            '<input type="text" class="preview-table-input group-received-by" value="' + escHtml(group.received_by || '') + '" placeholder="Received By">' +
+                        '</div>' +
+                        '<div class="meta-field">' +
+                            '<label class="meta-label">Stock Keeping Unit (Program)</label>' +
+                            '<div style="position:relative;">' +
+                                '<input type="text" class="preview-table-input group-program-input" autocomplete="off" value="' + escHtml(group.stock_keeping_unit || '') + '" placeholder="Search / select program...">' +
+                                '<div class="preview-program-dd" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:1100;border:1px solid var(--border);border-radius:0.4rem;max-height:180px;overflow-y:auto;box-shadow:0 4px 10px rgba(0,0,0,.12);margin-top:2px;"></div>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div class="meta-field">' +
+                            '<label class="meta-label">Program Coordinator</label>' +
                             '<div style="position:relative;">' +
                                 '<input type="text" class="preview-table-input group-coordinator" autocomplete="off" value="' + escHtml(group.program_coordinator || '') + '" placeholder="Search / select coordinator...">' +
-                                '<div class="preview-coordinator-dd" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:1100;background:var(--surface,#fff);border:1px solid var(--border,#ddd);border-radius:0.4rem;max-height:180px;overflow-y:auto;box-shadow:0 4px 10px rgba(0,0,0,.12);margin-top:2px;"></div>' +
+                                '<div class="preview-coordinator-dd" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:1100;border:1px solid var(--border);border-radius:0.4rem;max-height:180px;overflow-y:auto;box-shadow:0 4px 10px rgba(0,0,0,.12);margin-top:2px;"></div>' +
                             '</div>' +
                         '</div>' +
                     '</div>';
 
                 // Items Table Header and Container
                 var tableHeaderHtml =
-                    '<div style="padding:0.6rem 1rem;background:var(--surface-raised,#f8fafc);border-bottom:1px solid var(--border,#e2e8f0);display:flex;justify-content:space-between;align-items:center;">' +
-                        '<strong style="font-size:0.85rem;color:var(--text,#1e293b);">Received Items *</strong>' +
-                        '<span style="font-size:0.75rem;color:var(--text-muted,#64748b);">All item fields are editable directly in the table below</span>' +
+                    '<div style="padding:0.6rem 1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;border-bottom:1px solid var(--border);">' +
+                        '<strong style="font-size:0.85rem;color:var(--text);">Received Items *</strong>' +
+                        '<span style="font-size:0.75rem;color:var(--text-muted);">All item fields are editable directly in the table below</span>' +
                     '</div>' +
-                    '<div style="overflow-x:auto;">' +
-                        '<table class="preview-items-table" style="width:100%;border-collapse:collapse;font-size:0.8rem;min-width:1150px;">' +
+                    '<div class="items-table-wrapper">' +
+                        '<table class="preview-items-table">' +
                             '<thead>' +
-                                '<tr style="background:var(--surface-raised,#f1f5f9);text-align:left;color:var(--text-muted,#475569);">' +
-                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:35px;text-align:center;">#</th>' +
-                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:140px;">Product Code</th>' +
-                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;min-width:220px;">Item Description</th>' +
-                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:110px;">Category</th>' +
-                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:90px;">UOM</th>' +
-                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:125px;">Lot / Batch / Model</th>' +
-                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:130px;">Expiry Date / Useful Life</th>' +
-                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:80px;">Qty Rec.</th>' +
-                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:95px;">Unit Cost</th>' +
-                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:110px;">Location</th>' +
-                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:85px;">Reorder Lvl</th>' +
-                                    '<th style="padding:0.45rem 0.5rem;border-bottom:1px solid var(--border,#e2e8f0);font-weight:600;width:40px;text-align:center;">Action</th>' +
+                                '<tr>' +
+                                    '<th class="preview-row-num">#</th>' +
+                                    '<th style="min-width:140px;">Product Code</th>' +
+                                    '<th style="min-width:240px;">Item Description</th>' +
+                                    '<th style="width:110px;">Category</th>' +
+                                    '<th style="width:90px;">UOM</th>' +
+                                    '<th style="min-width:125px;">Lot / Batch / Model</th>' +
+                                    '<th style="width:140px;">Expiry Date / Useful Life</th>' +
+                                    '<th style="width:80px;">Qty Rec.</th>' +
+                                    '<th style="width:95px;">Unit Cost</th>' +
+                                    '<th style="min-width:110px;">Location</th>' +
+                                    '<th style="width:85px;">Reorder Lvl</th>' +
+                                    '<th style="width:40px;text-align:center;">Action</th>' +
                                 '</tr>' +
                             '</thead>' +
                             '<tbody class="preview-items-tbody"></tbody>' +
                         '</table>' +
                     '</div>' +
-                    '<div style="background:var(--surface,#fff);padding:0.6rem 1rem;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border,#f1f5f9);">' +
+                    '<div class="card-footer" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;padding:0.75rem 1rem;border-top:1px solid var(--border);">' +
                         '<button type="button" class="btn btn-secondary add-row-to-group-btn" style="font-size:0.78rem;padding:0.3rem 0.65rem;display:flex;align-items:center;gap:0.35rem;">' +
                             '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>' +
                             'Add Item Row' +
                         '</button>' +
-                        '<button type="button" class="btn btn-link remove-group-btn" style="font-size:0.76rem;color:var(--danger,#dc2626);padding:0;text-decoration:none;">' +
+                        '<button type="button" class="btn btn-link remove-group-btn" style="font-size:0.76rem;padding:0;text-decoration:none;">' +
                             'Remove this Receiving' +
                         '</button>' +
                     '</div>';
@@ -1510,56 +1865,59 @@
         function createPreviewItemRow(itemData, itIdx) {
             var tr = document.createElement('tr');
             tr.className = 'preview-item-row';
-            tr.style.cssText = 'border-bottom:1px solid var(--border,#f1f5f9);vertical-align:middle;';
 
             var item = itemData || {};
             var itemHasErr = item.errors && item.errors.length > 0;
             if (itemHasErr) {
-                tr.style.background = 'rgba(220,38,38,0.06)';
-                tr.style.borderLeft = '3px solid var(--danger,#dc2626)';
+                tr.classList.add('has-error');
             }
 
-            var tdBase = 'padding:0.4rem 0.5rem;vertical-align:middle;';
             var cat = item.category || 'DM';
 
             tr.innerHTML =
-                '<td class="preview-row-num" style="' + tdBase + 'color:var(--text-muted,#64748b);font-weight:600;font-size:0.78rem;text-align:center;">' + (itIdx + 1) + '</td>' +
-                '<td style="' + tdBase + 'min-width:130px;">' +
+                '<td class="preview-row-num">' + (itIdx + 1) + '</td>' +
+                '<td>' +
                     '<input type="text" class="preview-table-input preview-item-code" placeholder="[Auto]" value="' + escHtml(item.item_code || '') + '" style="font-family:monospace;font-size:0.78rem;">' +
                 '</td>' +
-                '<td style="' + tdBase + 'min-width:220px;">' +
+                '<td>' +
                     '<textarea class="preview-item-desc" rows="1" placeholder="Enter description..." required>' + escHtml(item.item_description || '') + '</textarea>' +
                 '</td>' +
-                '<td style="' + tdBase + 'width:110px;">' +
+                '<td>' +
                     '<select class="preview-table-input preview-item-cat">' +
                         '<option value="DM"' + (cat === 'DM' ? ' selected' : '') + '>DM</option>' +
                         '<option value="MDL"' + (cat === 'MDL' ? ' selected' : '') + '>MDL</option>' +
                         '<option value="Other supplies"' + (cat === 'Other supplies' ? ' selected' : '') + '>Other supplies</option>' +
                     '</select>' +
                 '</td>' +
-                '<td style="' + tdBase + 'width:90px;">' +
+                '<td>' +
                     '<input type="text" class="preview-table-input preview-item-uom" list="uom-options-receiving" placeholder="UOM" value="' + escHtml(item.uom || '') + '">' +
                 '</td>' +
-                '<td style="' + tdBase + 'min-width:120px;">' +
+                '<td>' +
                     '<input type="text" class="preview-table-input preview-item-lot" placeholder="Lot / Batch" value="' + escHtml(item.lot_number || '') + '">' +
                 '</td>' +
-                '<td style="' + tdBase + 'width:130px;">' +
-                    '<input type="date" class="preview-table-input preview-item-expiry" value="' + escHtml(cleanDateOrBlank(item.expiry_date)) + '">' +
+                '<td>' +
+                    '<div class="expiry-cell">' +
+                        '<input type="date" class="preview-table-input preview-item-expiry" value="' + escHtml(cleanDateOrBlank(item.expiry_date)) + '">' +
+                        '<label class="no-expiry-label">' +
+                            '<input type="checkbox" class="preview-item-no-expiry" ' + (item.no_expiry ? 'checked' : '') + '>' +
+                            '<span>N/A</span>' +
+                        '</label>' +
+                    '</div>' +
                 '</td>' +
-                '<td style="' + tdBase + 'width:80px;">' +
+                '<td>' +
                     '<input type="number" min="1" class="preview-table-input preview-item-qty" required value="' + escHtml(item.quantity_received || 1) + '" style="font-weight:600;">' +
                 '</td>' +
-                '<td style="' + tdBase + 'width:95px;">' +
+                '<td>' +
                     '<input type="number" step="0.01" class="preview-table-input preview-item-cost" placeholder="0.00" value="' + (item.unit_cost !== null && item.unit_cost !== undefined ? escHtml(item.unit_cost) : '') + '">' +
                 '</td>' +
-                '<td style="' + tdBase + 'min-width:110px;">' +
+                '<td>' +
                     '<input type="text" class="preview-table-input preview-item-location" placeholder="Location" value="' + escHtml(item.location || '') + '">' +
                 '</td>' +
-                '<td style="' + tdBase + 'width:85px;">' +
+                '<td>' +
                     '<input type="number" min="0" class="preview-table-input preview-item-reorder" placeholder="0" value="' + escHtml(item.reorder_level !== undefined ? item.reorder_level : 0) + '">' +
                 '</td>' +
-                '<td style="' + tdBase + 'width:40px;text-align:center;">' +
-                    '<button type="button" class="btn btn-sm remove-preview-row-btn" style="padding:0.25rem 0.5rem;font-size:0.75rem;background:rgba(220,38,38,0.1);color:var(--danger,#dc2626);border:1px solid rgba(220,38,38,0.25);border-radius:0.35rem;cursor:pointer;" title="Remove this item row">✕</button>' +
+                '<td style="text-align:center;">' +
+                    '<button type="button" class="remove-preview-row-btn" title="Remove this item row">✕</button>' +
                 '</td>';
 
             // Auto-expand description on focus / click / input
@@ -1604,6 +1962,24 @@
                     }
                     updateSummaryCounts();
                 });
+            }
+
+            // No Expiry checkbox listener
+            var noExpiryCb = tr.querySelector('.preview-item-no-expiry');
+            var expiryInp = tr.querySelector('.preview-item-expiry');
+            if (noExpiryCb && expiryInp) {
+                function togglePreviewExpiry() {
+                    if (noExpiryCb.checked) {
+                        expiryInp.disabled = true;
+                        expiryInp.value = '';
+                        expiryInp.style.opacity = '0.5';
+                    } else {
+                        expiryInp.disabled = false;
+                        expiryInp.style.opacity = '1';
+                    }
+                }
+                noExpiryCb.addEventListener('change', togglePreviewExpiry);
+                togglePreviewExpiry();
             }
 
             return tr;
@@ -1730,6 +2106,7 @@
                 var uomInp     = tr.querySelector('.preview-item-uom');
                 var lotInp     = tr.querySelector('.preview-item-lot');
                 var expiryInp  = tr.querySelector('.preview-item-expiry');
+                var noExpiryInp = tr.querySelector('.preview-item-no-expiry');
                 var qtyInp     = tr.querySelector('.preview-item-qty');
                 var costInp    = tr.querySelector('.preview-item-cost');
                 var locInp     = tr.querySelector('.preview-item-location');
@@ -1738,13 +2115,16 @@
                 var desc = descInp ? descInp.value.trim() : '';
                 if (desc === '') return;
 
+                var noExpiry = noExpiryInp ? noExpiryInp.checked : false;
+
                 items.push({
                     item_code:         codeInp ? codeInp.value.trim() : '',
                     item_description:  desc,
                     category:          catInp ? catInp.value : 'DM',
                     uom:               uomInp ? uomInp.value.trim() : '',
                     lot_number:        lotInp ? lotInp.value.trim() : '',
-                    expiry_date:       expiryInp ? expiryInp.value : '',
+                    expiry_date:       noExpiry ? '' : (expiryInp ? expiryInp.value : ''),
+                    no_expiry:         noExpiry,
                     quantity_received: qtyInp ? (parseInt(qtyInp.value, 10) || 1) : 1,
                     unit_cost:         costInp && costInp.value !== '' ? parseFloat(costInp.value) : null,
                     location:          locInp ? locInp.value.trim() : '',

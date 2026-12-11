@@ -20,12 +20,14 @@ class ReceivingItem extends Model
         'uom',
         'lot_number',
         'expiry_date',
+        'no_expiry',
         'unit_cost',
         'location',
     ];
 
     protected $casts = [
         'expiry_date' => 'date',
+        'no_expiry' => 'boolean',
     ];
 
     public function receiving()

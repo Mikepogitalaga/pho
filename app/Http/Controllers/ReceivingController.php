@@ -206,6 +206,7 @@ class ReceivingController extends Controller
             'items.*.quantity_received' => 'required|integer|min:1',
             'items.*.lot_number' => 'nullable|string|max:255',
             'items.*.expiry_date'=> 'nullable|date',
+            'items.*.no_expiry'  => 'nullable|boolean',
             'items.*.unit_cost'  => 'nullable|numeric|min:0',
             'items.*.location'   => 'nullable|string|max:255',
             'items.*.reorder_level' => 'nullable|integer|min:0',
@@ -297,7 +298,8 @@ class ReceivingController extends Controller
                         'purchase_source'   => $itemData['purchase_source'] ?? null,
                         'uom'               => $itemData['uom'] ?? null,
                         'lot_number'        => $itemData['lot_number'] ?? null,
-                        'expiry_date'       => !empty($itemData['expiry_date']) ? $itemData['expiry_date'] : null,
+                        'expiry_date'       => !empty($itemData['no_expiry']) ? null : (!empty($itemData['expiry_date']) ? $itemData['expiry_date'] : null),
+                        'no_expiry'         => !empty($itemData['no_expiry']),
                         'quantity_received' => $newQty,
                         'unit_cost'         => $itemData['unit_cost'] ?? null,
                         'location'          => $itemData['location'] ?? null,
@@ -334,7 +336,8 @@ class ReceivingController extends Controller
                         'purchase_source'   => $itemData['purchase_source'] ?? null,
                         'uom'               => $itemData['uom'] ?? null,
                         'lot_number'        => $itemData['lot_number'] ?? null,
-                        'expiry_date'       => !empty($itemData['expiry_date']) ? $itemData['expiry_date'] : null,
+                        'expiry_date'       => !empty($itemData['no_expiry']) ? null : (!empty($itemData['expiry_date']) ? $itemData['expiry_date'] : null),
+                        'no_expiry'         => !empty($itemData['no_expiry']),
                         'quantity_received' => $newQty,
                         'unit_cost'         => $itemData['unit_cost'] ?? null,
                         'location'          => $itemData['location'] ?? null,
@@ -438,9 +441,10 @@ class ReceivingController extends Controller
              'items.*.category' => 'nullable|in:DM,MDL,Other supplies',
              'items.*.uom' => 'nullable|string|max:255',
              'items.*.quantity_received' => 'required|integer|min:1',
-             'items.*.lot_number' => 'nullable|string|max:255',
-             'items.*.expiry_date' => 'nullable|date',
-             'items.*.unit_cost' => 'nullable|numeric|min:0',
+              'items.*.lot_number' => 'nullable|string|max:255',
+              'items.*.expiry_date' => 'nullable|date',
+              'items.*.no_expiry' => 'nullable|boolean',
+              'items.*.unit_cost' => 'nullable|numeric|min:0',
              'items.*.location' => 'nullable|string|max:255',
              'items.*.reorder_level' => 'nullable|integer|min:0',
          ]);
@@ -522,7 +526,8 @@ class ReceivingController extends Controller
                     'quantity_received'=> $itemData['quantity_received'],
                     'uom'              => $itemData['uom'] ?? null,
                     'lot_number'       => $itemData['lot_number'] ?? null,
-                    'expiry_date'      => $itemData['expiry_date'] ?? null,
+                    'expiry_date'      => !empty($itemData['no_expiry']) ? null : ($itemData['expiry_date'] ?? null),
+                    'no_expiry'        => !empty($itemData['no_expiry']),
                     'unit_cost'        => $itemData['unit_cost'] ?? null,
                     'location'         => $itemData['location'] ?? null,
                 ]);
@@ -1199,12 +1204,21 @@ class ReceivingController extends Controller
 
                         // Expiry date parsing
                         $expiry = null;
-                        $naValues = ['na', 'n/a', 'n.a.', 'n.a', 'none', '-', '--', 'nil', 'null'];
-                        $rawExpiry = trim((string) ($itemData['expiry_date'] ?? ''));
-                        if (!empty($rawExpiry) && !in_array(strtolower($rawExpiry), $naValues)) {
-                            $parsedExp = date_create($rawExpiry);
-                            if ($parsedExp) {
-                                $expiry = $parsedExp->format('Y-m-d');
+                        $noExpiry = false;
+                        
+                        // Check if no_expiry was explicitly set in the request
+                        if (!empty($itemData['no_expiry'])) {
+                            $noExpiry = true;
+                        } else {
+                            $naValues = ['na', 'n/a', 'n.a.', 'n.a', 'none', '-', '--', 'nil', 'null'];
+                            $rawExpiry = trim((string) ($itemData['expiry_date'] ?? ''));
+                            if (!empty($rawExpiry) && !in_array(strtolower($rawExpiry), $naValues)) {
+                                $parsedExp = date_create($rawExpiry);
+                                if ($parsedExp) {
+                                    $expiry = $parsedExp->format('Y-m-d');
+                                }
+                            } elseif (!empty($rawExpiry) && in_array(strtolower($rawExpiry), $naValues)) {
+                                $noExpiry = true;
                             }
                         }
 
@@ -1222,6 +1236,7 @@ class ReceivingController extends Controller
                             'uom'               => $uom,
                             'lot_number'        => $lot,
                             'expiry_date'       => $expiry,
+                            'no_expiry'         => $noExpiry,
                             'unit_cost'         => $cost,
                             'location'          => $itemLoc,
                         ]);

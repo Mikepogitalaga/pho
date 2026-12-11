@@ -192,6 +192,13 @@
             box-sizing: border-box;
             display: block;
         }
+        .sig-table .sig-image {
+            height: 40px;
+            width: 150px;
+            max-width: 200%;
+            /* Remove white background - multiply blend mode makes white transparent */
+            mix-blend-mode: multiply;
+        }
         .sig-table .sig-full {
             font-weight: bold;
             padding-bottom: 4px;
@@ -477,7 +484,9 @@
               </tr>
               <tr>
                 <td class="sig-title">Signature:</td>
-                <td class="sig-line"></td>
+                <td class="sig-line">
+                  <img src="{{ asset('E-sign.jpg') }}" alt="Signature" class="sig-image">
+                </td>
               </tr>
               <tr>
                 <td class="sig-title">Name:</td>

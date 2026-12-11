@@ -226,7 +226,13 @@
                                     </div>
                                     <div class="form-group">
                                         <label>Expiry Date / Useful Life</label>
-                                        <input type="date" class="item-expiry-input" name="items[{{ $index }}][expiry_date]" value="{{ $oi['expiry_date'] ?? $ri->expiry_date?->toDateString() }}" />
+                                        <div style="display:flex; gap:0.5rem; align-items:flex-end;">
+                                            <input type="date" class="item-expiry-input" name="items[{{ $index }}][expiry_date]" value="{{ $oi['expiry_date'] ?? $ri->expiry_date?->toDateString() }}" style="flex:1;" />
+                                            <label style="display:flex; align-items:center; gap:0.35rem; cursor:pointer; font-size:0.85rem; white-space:nowrap; margin-bottom:0;">
+                                                <input type="checkbox" class="item-no-expiry-checkbox" name="items[{{ $index }}][no_expiry]" value="1" @checked(!empty($oi['no_expiry']) || !empty($ri->no_expiry)) style="width:16px; height:16px; accent-color:var(--primary);" />
+                                                <span>No Expiry (N/A)</span>
+                                            </label>
+                                        </div>
                                     </div>
                                     <div class="form-group">
                                         <label>Quantity Received</label>
@@ -595,7 +601,24 @@
 
         function bindExpiryFix(row) {
             var expiryInput = row.querySelector('.item-expiry-input');
+            var noExpiryCheckbox = row.querySelector('.item-no-expiry-checkbox');
             if (!expiryInput) return;
+
+            function toggleExpiryInput() {
+                if (noExpiryCheckbox && noExpiryCheckbox.checked) {
+                    expiryInput.disabled = true;
+                    expiryInput.value = '';
+                    expiryInput.style.opacity = '0.5';
+                } else {
+                    expiryInput.disabled = false;
+                    expiryInput.style.opacity = '1';
+                }
+            }
+
+            if (noExpiryCheckbox) {
+                noExpiryCheckbox.addEventListener('change', toggleExpiryInput);
+                toggleExpiryInput();
+            }
 
             expiryInput.addEventListener('blur', function() {
                 var val = this.value;

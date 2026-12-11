@@ -165,6 +165,7 @@ class ReceivingImport implements ToCollection, WithHeadingRow, SkipsEmptyRows
             'uom'                 => '',
             'lot_number'          => '',
             'expiry_date'         => '',
+            'no_expiry'           => false,
             'quantity_received'   => '',
             'unit_cost'           => '',
             'location'            => '',
@@ -182,6 +183,9 @@ class ReceivingImport implements ToCollection, WithHeadingRow, SkipsEmptyRows
                         $naLower = strtolower(trim((string) $val));
                         if (in_array($naLower, ['na', 'n/a', 'n.a.', 'n.a', 'none', '-', '--', 'nil', 'null'])) {
                             $val = '';
+                            if ($field === 'expiry_date') {
+                                $result['no_expiry'] = true;
+                            }
                         } elseif (is_numeric($val) && (float) $val > 1000) {
                             try {
                                 $val = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float) $val)
