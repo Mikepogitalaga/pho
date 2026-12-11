@@ -195,6 +195,7 @@ class ItemController extends Controller
     public function show(Item $item)
     {
         $user = auth()->user();
+        $programNames = [];
 
         if ($user && $user->program_id) {
             $programIds = $user->all_programs;
@@ -206,13 +207,16 @@ class ItemController extends Controller
                     ->values()
                     ->toArray();
 
-                if (! empty($programNames)) {
-                    $item = $item->whereIn('stock_keeping_unit', $programNames)->firstOrFail();
+                if (! empty($programNames) && ! in_array($item->stock_keeping_unit, $programNames)) {
+                    abort(404);
                 }
             }
         }
 
         $itemGroups = Item::whereMatchingName($item->name)
+            ->when(!empty($programNames), function ($query) use ($programNames) {
+                $query->whereIn('stock_keeping_unit', $programNames);
+            })
             ->with([
                 'nextExpiryItem',
                 'receivingItems' => fn ($query) => $query->with('receiving.supplier')->orderBy('item_code'),
